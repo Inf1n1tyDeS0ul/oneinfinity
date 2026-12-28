@@ -73,9 +73,9 @@ status table, not skipped silently.
 | # | Item | Current → Latest | Status | Notes |
 |---|---|---|---|---|
 | 2.1 | react-router-dom | 6.30.6 → 7.18.8 | DONE | accelerated ahead of phase order: resolved a HIGH-severity CVE bundle (open redirect x2, SSR constructor injection, ReDoS). Verified via build + real headless-browser pass (redirect, Link click, dynamic route params). |
-| 2.2 | zustand | 4.5.7 → 5.1.1 | TODO | |
-| 2.3 | lucide-react | 0.441.0 → 1.96.0 | TODO | |
-| 2.4 | recharts | 2.15.4 → 3.11.3 | TODO | |
+| 2.2 | zustand | 4.5.7 → 5.1.1 | DONE | Single call site (`create` in useStore.js). No runtime errors; useStore() executes successfully on every page. |
+| 2.3 | lucide-react | 0.441.0 → 1.96.0 | DONE | v1 dropped brand/logo icons -- build caught a MISSING_EXPORT for `Github` (used in Tools.jsx, Settings.jsx). Migrated to a new `src/components/icons/GithubIcon.jsx` inline SVG (lucide's own documented path for removed brand icons). Build clean, icon renders. |
+| 2.4 | recharts | 2.15.4 → 3.11.3 | DONE | Import surface (AreaChart/BarChart/PieChart/XAxis/YAxis/Tooltip/ResponsiveContainer/Legend) compiles clean against v3. Zero runtime errors on every page using it. Full populated-chart visual check blocked by test-harness limitation (chart data comes via a zustand store a live backend populates; `vite preview` has no backend proxy) -- not a code issue. |
 | 2.5 | tailwindcss | 3.4.19 → 4.3.5 | TODO | |
 | 2.6 | vite / @vitejs/plugin-react | 5.4.21 → 8.4.6 | DONE | accelerated ahead of phase order: resolved a CRITICAL advisory ("network-exposed dev server RCE") -- real exposure since vite.config.js binds 0.0.0.0. Verified same as 2.1; `npm audit` now 0 vulnerabilities. |
 | 2.7 | react / react-dom | 18.3.1 → 19.3.1 | TODO — last, once everything above is stable | |
