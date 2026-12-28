@@ -44,7 +44,7 @@ services:
     memswap_limit: 128m
 
   neo4j:
-    image: neo4j:5
+    image: neo4j:2026.11-community
     container_name: oneinfinity-neo4j
     restart: unless-stopped
     environment:
