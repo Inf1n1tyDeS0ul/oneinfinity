@@ -75,7 +75,10 @@ class MdnsAdvertiser:
             print("[mDNS] zeroconf not installed, skipping mDNS advertising")
             print("[mDNS] Install: pip install zeroconf")
         except Exception as e:
-            print(f"[mDNS] Failed to start advertising: {e}")
+            # repr(), not str(): several zeroconf exceptions (e.g.
+            # NonUniqueNameException, EventLoopBlocked) carry no message, so
+            # str(e) prints nothing and hides which exception actually fired.
+            print(f"[mDNS] Failed to start advertising: {e!r}")
 
     def stop(self):
         """Stop advertising"""
