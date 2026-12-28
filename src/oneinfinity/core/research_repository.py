@@ -7,11 +7,14 @@ Sync wrappers (method_sync) allow use from synchronous callers (ResearchModeCont
 """
 from __future__ import annotations
 
+import logging
 import re
 import time
 from typing import Optional
 
 from oneinfinity.core.db_manager import DBManager, get_db_manager
+
+log = logging.getLogger("oneinfinity.research_repository")
 
 
 class ResearchRepository:
