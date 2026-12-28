@@ -222,8 +222,8 @@ Regenerated after every completed item in `UPGRADE_AND_SBOM_PLAN.md`; this snaps
 | Flask | 3.1.3 |
 | fonttools | 4.69.1 |
 | fpdf2 | 2.9.0 |
-| frida | 17.15.3 |
-| frida-tools | 14.10.4 |
+| frida | 17.32.3 |
+| frida-tools | 14.13.2 |
 | frozenlist | 1.8.0 |
 | fsspec | 2025.3.0 |
 | ftfy | 6.3.1 |
