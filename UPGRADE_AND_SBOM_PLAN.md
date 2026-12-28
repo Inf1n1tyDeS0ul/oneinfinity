@@ -82,6 +82,16 @@ status table, not skipped silently.
 
 ## Phase 3 — Tier 2 Databases (backup-first, highest risk)
 
+> **Lesson learned (replay this cleanup with it in mind):** after recreating any DB
+> container in this phase, restart the backend process (`pkill -f 'python.*main.py'`
+> then relaunch per the Gate 3 instructions above) as part of the *same* change, not
+> only as a reactive step if something looks broken. The backend's connection pool
+> can survive a brief container swap on retry logic, then degrade and jam *later*
+> (observed here: `/health` passed immediately after each DB swap, then hung ~15
+> minutes afterward with a burst of `"couldn't get a connection after 5.00 sec"`).
+> An immediate health check passing is not proof the pool is healthy long-term.
+
+
 | # | Item | Current → Latest major | Status |
 |---|---|---|---|
 | 3.1 | Redis | 7 → 8 | DONE | Full backup taken first (see below). `docker-compose.db.yml` image tag bumped, container recreated via `docker compose up -d redis` (data volume untouched -- confirmed `oneinfinity_oneinfinity-redis-data` preserved, not recreated). Verified: `redis-cli ping` -> PONG, `redis_version:8.12.2`, `dbsize` 70 (matches pre-upgrade baseline exactly), backend `/health` and a real data-returning endpoint (`/api/vulnerabilities`) both 200 post-recreate. Found (NOT caused by this change -- confirmed present in `logs/backend.log` since September 2026, long before this session): `event_bus.py` has a hardcoded `redis://localhost:6379` default instead of the configured `REDIS_URL` (port 47294), so its listener never actually connects and retries forever; pre-existing misconfiguration, flagging for a follow-up fix, out of scope here.
