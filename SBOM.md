@@ -19,7 +19,7 @@ Regenerated after every completed item in `UPGRADE_AND_SBOM_PLAN.md`; this snaps
 |---|---|
 | appsec-org-dashboard-api:latest | sha256:543239d07afae01279700ab4a1e27d24e8493625b107b1012f00a5141baf097e |
 | neo4j:2026.11-community | sha256:cc4a557fe6ca37e102b27f2955cacc761d5eb7429d1c7d44da85f3cf28f80fea |
-| postgres:16 | sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084 |
+| postgres:19 | sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8 |
 | redis:8-alpine | sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2 |
 | ghcr.io/inf1n1tydes0ul/oneinfinity:latest | sha256:cad7c47b7182159cdc2f7c180d8ce011b595f9803e1aa2ba3881dc094371121e |
 | postgres:16-alpine | sha256:e013e867e712fec275706a6c51c966f0bb0c93cfa8f51000f85a15f9865a28cb |

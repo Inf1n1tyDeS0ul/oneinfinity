@@ -5,7 +5,7 @@ version: "3.9"
 services:
 
   postgres:
-    image: postgres:16
+    image: postgres:19
     container_name: oneinfinity-postgres
     restart: unless-stopped
     environment:
@@ -15,7 +15,7 @@ services:
     ports:
       - "${PG_PORT:-47293}:5432"
     volumes:
-      - oneinfinity-pg-data:/var/lib/postgresql/data
+      - oneinfinity-pg19-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U oneinfinity -d oneinfinity"]
       interval: 10s
@@ -68,6 +68,6 @@ services:
     memswap_limit: 1g
 
 volumes:
-  oneinfinity-pg-data:
+  oneinfinity-pg19-data:
   oneinfinity-redis-data:
   oneinfinity-neo4j-data:
