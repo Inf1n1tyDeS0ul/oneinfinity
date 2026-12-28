@@ -798,12 +798,103 @@ class XSSAgent(SwarmAgent):
             cls._DALFOX_AVAILABLE = shutil.which("dalfox") is not None
         return cls._DALFOX_AVAILABLE
 
+    async def _probe_reflection(self, h: "Hypothesis", canary: str) -> Optional[AgentFinding]:
+        """
+        Generic injection-and-reflect probe shared by every vector in
+        _XSS_ATTACK_VECTORS. Extracted (Phase 4, unchanged logic) so the
+        hypothesis tournament can run it concurrently on one representative
+        hypothesis per angle, ahead of the sequential loop in execute_tests
+        which still probes every remaining hypothesis exactly as before.
+        """
+        try:
+            if self._has_dalfox():
+                # Preferred: use dalfox when available
+                result = await self._tool(
+                    "dalfox",
+                    url=h.target_node,
+                    param=h.context.get("param", ""),
+                    payload=h.payload,
+                )
+                raw = str(result.get("raw", ""))
+                dalfox_hit = result.get("success") and "XSS" in raw
+                data = result.get("data") or {}
+                body = str(data.get("body", "") if isinstance(data, dict) else data)
+            else:
+                # Fallback: manual reflection probe via http_request
+                import urllib.parse
+                probe_url = h.target_node
+                param = h.context.get("param", "q")
+                # Build URL with injected canary parameter
+                sep = "&" if "?" in probe_url else "?"
+                probe_url_full = f"{probe_url}{sep}{urllib.parse.quote(param)}={urllib.parse.quote(canary)}"
+                result = await self._tool("http_request", url=probe_url_full,
+                                          method="GET", timeout=10)
+                data  = result.get("data") or {}
+                body  = str(data.get("body", "") if isinstance(data, dict) else data)
+                # Strip control characters so evidence is JSON-safe
+                import re as _re
+                body = _re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', body)
+                raw   = body
+                dalfox_hit = False  # fallback path never counts as dalfox-confirmed
+
+            reflected = canary in body or h.payload in body
+            # dalfox_hit only from actual dalfox output, not page content
+            dalfox_hit = dalfox_hit and self._has_dalfox()
+
+            if reflected or dalfox_hit:
+                return self._finding(
+                    target         = h.target_node,
+                    vuln_type      = h.attack_vector.split(":")[0],
+                    severity       = "high",
+                    title          = f"XSS ({h.attack_vector}) — param: {h.context.get('param', '?')}",
+                    description    = (f"Parameter '{h.context.get('param')}' reflects unsanitized "
+                                      f"input allowing script injection."),
+                    payload        = h.payload,
+                    evidence       = body[:600],
+                    cvss           = 7.4,
+                    confidence     = 0.88 if dalfox_hit else 0.72,
+                    reproduced     = True,
+                    chain_potential= ["xss_to_account_takeover", "xss_csrf_chain"],
+                    remediation    = "Apply context-aware output encoding; use Content-Security-Policy.",
+                )
+        except Exception as exc:
+            logger.debug("[%s] XSS test error: %s", self.name, exc)
+        return None
+
     async def execute_tests(self, target, hypotheses, context) -> List[AgentFinding]:
         findings: List[AgentFinding] = []
         canary = f"XSSCANARY{uuid.uuid4().hex[:8]}"
         seen: set = set()
 
         _XSS_ATTACK_VECTORS = {"reflected_xss", "stored_xss", "dom_xss", "csp_bypass", "mxss", "postmessage_xss", "blind_xss"}
+
+        # ── Phase 4: front-loaded concurrent hypothesis tournament ────────────
+        # Closes a gap identified against ARTEX's agent/tournament.go +
+        # agent/puct.go: probe one representative hypothesis per orthogonal
+        # angle CONCURRENTLY before the sequential loop below. Purely
+        # additive — every hypothesis it tests is added to `seen` so the
+        # sequential loop skips re-probing it; any failure here falls through
+        # to the unchanged sequential loop testing every hypothesis exactly
+        # as before.
+        try:
+            from oneinfinity.swarm.hypothesis_tournament import run_tournament, group_by_vector
+            _branches = group_by_vector(hypotheses, {
+                "reflection": {"reflected_xss", "dom_xss"},
+                "storage":    {"stored_xss", "blind_xss"},
+                "bypass":     {"csp_bypass", "postmessage_xss"},
+            })
+            if _branches:
+                _tourney = await run_tournament(
+                    _branches, probe_fn=lambda hh: self._probe_reflection(hh, canary),
+                )
+                findings.extend(_tourney.findings)
+                seen.update(_tourney.tested_dedup_keys)
+                if _tourney.winner is not None:
+                    logger.info("[%s] Tournament winner: branch=%s confidence=%.2f",
+                                self.name, _tourney.winning_branch, _tourney.winner.confidence)
+        except Exception as exc:
+            logger.debug("[%s] Hypothesis tournament skipped (non-fatal): %s", self.name, exc)
+
         for h in hypotheses:
             if self._stop_event.is_set():
                 break
@@ -814,60 +905,10 @@ class XSSAgent(SwarmAgent):
             if dedup_key in seen:
                 await asyncio.sleep(0.02)
                 continue
-            try:
-                if self._has_dalfox():
-                    # Preferred: use dalfox when available
-                    result = await self._tool(
-                        "dalfox",
-                        url=h.target_node,
-                        param=h.context.get("param", ""),
-                        payload=h.payload,
-                    )
-                    raw = str(result.get("raw", ""))
-                    dalfox_hit = result.get("success") and "XSS" in raw
-                    data = result.get("data") or {}
-                    body = str(data.get("body", "") if isinstance(data, dict) else data)
-                else:
-                    # Fallback: manual reflection probe via http_request
-                    import urllib.parse
-                    probe_url = h.target_node
-                    param = h.context.get("param", "q")
-                    # Build URL with injected canary parameter
-                    sep = "&" if "?" in probe_url else "?"
-                    probe_url_full = f"{probe_url}{sep}{urllib.parse.quote(param)}={urllib.parse.quote(canary)}"
-                    result = await self._tool("http_request", url=probe_url_full,
-                                              method="GET", timeout=10)
-                    data  = result.get("data") or {}
-                    body  = str(data.get("body", "") if isinstance(data, dict) else data)
-                    # Strip control characters so evidence is JSON-safe
-                    import re as _re
-                    body = _re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', body)
-                    raw   = body
-                    dalfox_hit = False  # fallback path never counts as dalfox-confirmed
-
-                reflected = canary in body or h.payload in body
-                # dalfox_hit only from actual dalfox output, not page content
-                dalfox_hit = dalfox_hit and self._has_dalfox()
-
-                if reflected or dalfox_hit:
-                    seen.add(dedup_key)
-                    findings.append(self._finding(
-                        target         = h.target_node,
-                        vuln_type      = h.attack_vector.split(":")[0],
-                        severity       = "high",
-                        title          = f"XSS ({h.attack_vector}) — param: {h.context.get('param', '?')}",
-                        description    = (f"Parameter '{h.context.get('param')}' reflects unsanitized "
-                                          f"input allowing script injection."),
-                        payload        = h.payload,
-                        evidence       = body[:600],
-                        cvss           = 7.4,
-                        confidence     = 0.88 if dalfox_hit else 0.72,
-                        reproduced     = True,
-                        chain_potential= ["xss_to_account_takeover", "xss_csrf_chain"],
-                        remediation    = "Apply context-aware output encoding; use Content-Security-Policy.",
-                    ))
-            except Exception as exc:
-                logger.debug("[%s] XSS test error: %s", self.name, exc)
+            finding = await self._probe_reflection(h, canary)
+            if finding is not None:
+                seen.add(dedup_key)
+                findings.append(finding)
             await asyncio.sleep(0.04)
 
         # ── New vector handlers ───────────────────────────────────────────────
