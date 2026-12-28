@@ -6670,7 +6670,12 @@ async def _enrich_god_mode_status(data: dict) -> dict:
     except Exception:
         data.setdefault("confidence_score", 0.0)
     try:
-        elapsed_min = max((data.get("elapsed_seconds") or 0) / 60.0, 1 / 60.0)
+        # Live wall-clock elapsed, not the state-file's elapsed_seconds snapshot —
+        # that field only updates on a state-file rewrite (phase transition / 30s
+        # convergence tick), so velocity would otherwise freeze between writes.
+        start_time = data.get("start_time")
+        elapsed_s = (time.time() - start_time) if start_time else (data.get("elapsed_seconds") or 0)
+        elapsed_min = max(elapsed_s / 60.0, 1 / 60.0)
         data["avg_ema"] = round((data.get("finding_count") or 0) / elapsed_min, 2)
     except Exception:
         data.setdefault("avg_ema", 0.0)
