@@ -186,7 +186,7 @@ Regenerated after every completed item in `UPGRADE_AND_SBOM_PLAN.md`; this snaps
 | databricks-sdk | 0.123.0 |
 | dataclasses-json | 0.6.7 |
 | dataset | 2.0.0 |
-| datasets | 5.0.1 |
+| datasets | 5.2.0 |
 | DateTime | 6.0 |
 | decorator | 5.3.2 |
 | deepl | 1.17.0 |
@@ -245,7 +245,7 @@ Regenerated after every completed item in `UPGRADE_AND_SBOM_PLAN.md`; this snaps
 | grpc-google-iam-v1 | 0.14.4 |
 | grpcio | 1.86.1 |
 | grpcio-status | 1.86.1 |
-| grpcio-tools | 1.81.2 |
+| grpcio-tools | 1.86.1 |
 | gunicorn | 26.0.0 |
 | h11 | 0.16.0 |
 | h2 | 4.4.1 |
@@ -259,7 +259,7 @@ Regenerated after every completed item in `UPGRADE_AND_SBOM_PLAN.md`; this snaps
 | httpx | 0.28.1 |
 | httpx-sse | 0.4.3 |
 | httpx2 | 2.18.3 |
-| huggingface_hub | 1.26.0 |
+| huggingface_hub | 1.33.0 |
 | hyperframe | 6.2.1 |
 | idna | 3.22 |
 | ifaddr | 0.2.0 |
@@ -394,7 +394,7 @@ Regenerated after every completed item in `UPGRADE_AND_SBOM_PLAN.md`; this snaps
 | prompt_toolkit | 3.0.53 |
 | propcache | 0.5.2 |
 | proto-plus | 1.29.0 |
-| protobuf | 6.33.6 |
+| protobuf | 7.37.1 |
 | psutil | 7.2.2 |
 | psycopg | 3.3.11 |
 | psycopg-binary | 3.3.11 |
