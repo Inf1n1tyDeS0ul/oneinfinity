@@ -360,8 +360,13 @@ export default function Layout({ children }) {
       {/* ── Status bar ──────────────────────────────────────────── */}
       <div className="h-6 bg-bg-secondary border-t border-bg-border flex items-center px-4 gap-4 text-[10px] text-slate-600 flex-shrink-0">
         <span className="flex items-center gap-1">
-          <span className="status-dot-online" style={{ width: '6px', height: '6px' }} />
-          <span className="text-slate-500">API Connected</span>
+          <span
+            className={stats === null ? 'status-dot-error' : 'status-dot-online'}
+            style={{ width: '6px', height: '6px' }}
+          />
+          <span className="text-slate-500">
+            {stats === null ? 'API Unreachable' : 'API Connected'}
+          </span>
         </span>
         <span className="text-slate-700">|</span>
         <span>Neo4j: <span className={stats === null ? 'text-slate-600' : stats?.neo4j_connected ? 'text-green-500' : 'text-red-500'}>

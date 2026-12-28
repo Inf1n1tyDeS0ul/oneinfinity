@@ -15,7 +15,9 @@ from typing import Optional
 log = logging.getLogger(__name__)
 
 # Port config — single source of truth
-_PORTS_FILE = Path(__file__).resolve().parents[4] / "config" / "ports.json"
+# grpc_client.py lives at <repo>/src/oneinfinity/infra/grpc_client.py:
+# parents[0]=infra parents[1]=oneinfinity parents[2]=src parents[3]=<repo root>
+_PORTS_FILE = Path(__file__).resolve().parents[3] / "config" / "ports.json"
 _ports: Optional[dict] = None
 
 

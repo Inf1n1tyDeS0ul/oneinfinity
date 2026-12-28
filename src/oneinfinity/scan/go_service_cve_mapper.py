@@ -48,7 +48,9 @@ _TOOL_NAME = "go_service_cve_mapper"
 _SIDECAR_NAME = "oi-service-cve-mapper"
 
 # Binary path: repo_root/src/go/oi-service-cve-mapper/bin/oi-service-cve-mapper
-_REPO_ROOT = Path(__file__).resolve().parents[4]
+# go_service_cve_mapper.py lives at <repo>/src/oneinfinity/scan/go_service_cve_mapper.py:
+# parents[0]=scan parents[1]=oneinfinity parents[2]=src parents[3]=<repo root>
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 _BINARY = _REPO_ROOT / "src" / "go" / "oi-service-cve-mapper" / "bin" / _SIDECAR_NAME
 
 

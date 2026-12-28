@@ -57,7 +57,9 @@ log = logging.getLogger("oneinfinity.rust_jwt_crack")
 _TOOL_NAME = "rust_jwt_crack"
 
 # Binary: built from src/rust/oi-jwt-crack/ via `cargo build --release`
-_REPO_ROOT = Path(__file__).resolve().parents[4]
+# rust_jwt_crack.py lives at <repo>/src/oneinfinity/scan/rust_jwt_crack.py:
+# parents[0]=scan parents[1]=oneinfinity parents[2]=src parents[3]=<repo root>
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 _BINARY = _REPO_ROOT / "src" / "rust" / "oi-jwt-crack" / "target" / "release" / "oi-jwt-crack"
 
 # Default wordlist bundled with the repo (common JWT weak secrets, ~10k entries)

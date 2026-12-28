@@ -30,7 +30,9 @@ log = logging.getLogger(__name__)
 def _load_stall_timeout() -> int:
     """Read stall timeout from config/agents.yaml with a safe fallback."""
     try:
-        _cfg_path = Path(__file__).parents[4] / "config" / "agents.yaml"
+        # swarm_master.py lives at <repo>/src/oneinfinity/swarm/swarm_master.py:
+        # parents[0]=swarm parents[1]=oneinfinity parents[2]=src parents[3]=<repo root>
+        _cfg_path = Path(__file__).resolve().parents[3] / "config" / "agents.yaml"
         _cfg = _yaml.safe_load(_cfg_path.read_text())
         return int(_cfg.get("swarm", {}).get("stall_timeout_s", 300))
     except Exception:
