@@ -912,6 +912,18 @@ def normalize_nuclei_finding(finding: dict) -> dict:
     host = finding.get("host") or ""
     url = matched_at or host or finding.get("url") or ""
 
+    # Nuclei's own JSON output carries an absolute on-disk "template-path" —
+    # discloses the scanner host's home directory/username and is never
+    # meaningful to an API/UI consumer. Relativize it in the preserved raw
+    # copy (same convention as confirmed_pipeline.py:_generate_nuclei_template).
+    raw = dict(finding)
+    for _key in ("template-path", "template_path"):
+        _val = raw.get(_key)
+        if isinstance(_val, str) and ("/" in _val or "\\" in _val):
+            from pathlib import Path as _Path
+            _p = _Path(_val)
+            raw[_key] = f"{_p.parent.name}/{_p.name}"
+
     normalized = {
         "template-id": template_id,
         "template_id": template_id,
@@ -921,7 +933,7 @@ def normalize_nuclei_finding(finding: dict) -> dict:
         "url": url,
         "host": host,
         "info": info,
-        "raw": finding,
+        "raw": raw,
     }
     return normalized
 

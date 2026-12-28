@@ -2525,7 +2525,12 @@ class CanonicalExecutor:
                 try:
                     _tpl_path = _ntg.save(_cf, output_dir=_custom_template_dir)
                     _generated_template_paths.append(_tpl_path)
-                    _cf.setdefault("nuclei_template", _tpl_path)
+                    # Expose only the <vuln_type>/<id>.yaml suffix — the absolute
+                    # path discloses the server's home directory/username and is
+                    # never meaningful to an API/UI consumer (see confirmed_pipeline
+                    # .py:_generate_nuclei_template for the same pattern).
+                    _tpl_p = Path(_tpl_path)
+                    _cf.setdefault("nuclei_template", f"{_tpl_p.parent.name}/{_tpl_p.name}")
                 except Exception as _tpl_inner:
                     log.debug("exploit_validation NucleiGen inner failed: %s", _tpl_inner)
             if _generated_template_paths:
