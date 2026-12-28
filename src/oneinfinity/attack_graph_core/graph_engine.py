@@ -11,6 +11,7 @@ import uuid
 import time
 import json
 import logging
+import threading
 from collections import defaultdict, deque
 
 logger = logging.getLogger(__name__)
@@ -623,12 +624,22 @@ class AttackGraphEngine:
 # ---------------------------------------------------------------------------
 
 _global_engine: Optional[AttackGraphEngine] = None
+_global_engine_lock = threading.Lock()
 
 
 def get_engine() -> AttackGraphEngine:
-    """Return (or lazily create) the global AttackGraphEngine singleton."""
+    """Return (or lazily create) the global AttackGraphEngine singleton.
+
+    Thread-safe double-checked locking: without the lock, concurrent callers
+    racing the initial `_global_engine is None` check could each construct
+    and discard a separate engine instance (lost-update race).
+    """
     global _global_engine
-    if _global_engine is None:
+    if _global_engine is not None:
+        return _global_engine
+    with _global_engine_lock:
+        if _global_engine is not None:
+            return _global_engine
         try:
             try:
                 from oneinfinity.core.graph_neo4j_bootstrap import (

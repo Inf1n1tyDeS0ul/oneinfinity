@@ -161,6 +161,7 @@ def test_tech_stack_filtering(cache):
     assert cache._tech_matches(["python"], []) is True
 
 
+@pytest.mark.skipif(not EMBEDDINGS_AVAILABLE, reason="sentence-transformers not installed")
 def test_put_stores_in_cache(cache, redis_mock):
     """Test put() stores response in cache."""
     cache.put(
