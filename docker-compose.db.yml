@@ -26,7 +26,7 @@ services:
     memswap_limit: 256m
 
   redis:
-    image: redis:7-alpine
+    image: redis:8-alpine
     container_name: oneinfinity-redis
     restart: unless-stopped
     command: redis-server --requirepass "oneinfinity_redis"

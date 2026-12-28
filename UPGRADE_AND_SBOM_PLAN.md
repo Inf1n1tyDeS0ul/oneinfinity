@@ -84,7 +84,7 @@ status table, not skipped silently.
 
 | # | Item | Current → Latest major | Status |
 |---|---|---|---|
-| 3.1 | Redis | 7 → 8 | TODO — narrowest data model, do first |
+| 3.1 | Redis | 7 → 8 | DONE | Full backup taken first (see below). `docker-compose.db.yml` image tag bumped, container recreated via `docker compose up -d redis` (data volume untouched -- confirmed `oneinfinity_oneinfinity-redis-data` preserved, not recreated). Verified: `redis-cli ping` -> PONG, `redis_version:8.12.2`, `dbsize` 70 (matches pre-upgrade baseline exactly), backend `/health` and a real data-returning endpoint (`/api/vulnerabilities`) both 200 post-recreate. Found (NOT caused by this change -- confirmed present in `logs/backend.log` since September 2026, long before this session): `event_bus.py` has a hardcoded `redis://localhost:6379` default instead of the configured `REDIS_URL` (port 47294), so its listener never actually connects and retries forever; pre-existing misconfiguration, flagging for a follow-up fix, out of scope here.
 | 3.2 | Neo4j | 5 → 6 | TODO — Cypher compatibility check required |
 | 3.3 | Postgres | 16 → latest major | TODO — holds all findings/scan data; `pg_upgrade` or dump/restore, full backup mandatory before touching |
 
