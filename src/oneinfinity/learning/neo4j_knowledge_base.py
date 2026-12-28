@@ -18,16 +18,21 @@ _EMA_ALPHA = 0.3   # weight given to a new finding in EMA update
 
 
 def _load_neo4j_config() -> dict:
-    """Read config/neo4j.yaml. Returns defaults if file missing."""
+    """
+    Resolve Neo4j connection config via the shared graph_config loader
+    (config/graph.yaml + NEO4J_URI/NEO4J_USERNAME/NEO4J_PASSWORD/NEO4J_DATABASE
+    env overrides) -- single source of truth shared with the attack-graph
+    backend (core/graph_neo4j_bootstrap.py), instead of a second, env-blind
+    config/neo4j.yaml that was never populated.
+    """
     try:
-        import yaml
-        from pathlib import Path
-        p = Path(__file__).parent.parent / "config" / "neo4j.yaml"
-        if p.exists():
-            return yaml.safe_load(p.read_text()) or {}
+        from oneinfinity.core.graph_config import load_graph_config
+        neo = load_graph_config()["neo4j"]
+        return {"uri": neo["uri"], "user": neo["username"],
+                "password": neo["password"], "database": neo["database"]}
     except Exception:
-        log.warning("Neo4j config not found, using defaults")
-    return {"uri": "bolt://localhost:47296", "user": "neo4j",
+        log.warning("graph_config unavailable, using neo4j fallback defaults")
+    return {"uri": "bolt://localhost:7687", "user": "neo4j",
             "password": "neo4j123", "database": "neo4j"}
 
 
@@ -47,7 +52,7 @@ class Neo4jKnowledgeBase:
             cfg = _load_neo4j_config()
             self._database = cfg.get("database", "neo4j")
             driver = GraphDatabase.driver(
-                cfg.get("uri", "bolt://localhost:47296"),
+                cfg.get("uri", "bolt://localhost:7687"),
                 auth=(cfg.get("user", "neo4j"), cfg.get("password", "neo4j123")),
             )
             driver.verify_connectivity()
@@ -95,6 +100,16 @@ class Neo4jKnowledgeBase:
                 )
         except Exception as exc:
             log.debug("finish_session failed: %s", exc)
+
+    def start_session_sync(self, session_id: str, target: str,
+                           phases: list[str] | None = None) -> str:
+        """Alias for interface parity with LearningRepository -- this class is
+        already fully synchronous."""
+        return self.start_session(session_id, target, phases)
+
+    def finish_session_sync(self, session_id: str, total_findings: int,
+                            tools_used: list[str] | None = None, notes: str = ""):
+        return self.finish_session(session_id, total_findings, tools_used, notes)
 
     # ── Findings recording ─────────────────────────────────────────────────────
 
@@ -156,6 +171,13 @@ class Neo4jKnowledgeBase:
                 self.record_finding(session_id, f, confirmed)
             except Exception:
                 pass
+
+    def record_finding_sync(self, session_id: str, finding: dict, confirmed: bool = True):
+        return self.record_finding(session_id, finding, confirmed)
+
+    def record_findings_bulk_sync(self, session_id: str, findings: list[dict],
+                                  confirmed: bool = True):
+        return self.record_findings_bulk(session_id, findings, confirmed)
 
     # ── Tool performance ───────────────────────────────────────────────────────
 
@@ -219,6 +241,15 @@ class Neo4jKnowledgeBase:
             log.debug("best_tool_for_vuln failed: %s", exc)
             return []
 
+    def record_tool_run_sync(self, tool_name: str, vuln_type: str = "",
+                             target_type: str = "", success: bool = True,
+                             findings_count: int = 0, duration_s: float = 0.0):
+        return self.record_tool_run(tool_name, vuln_type, target_type, success,
+                                    findings_count, duration_s)
+
+    def best_tool_for_vuln_sync(self, vuln_type: str, top_n: int = 3) -> list[dict]:
+        return self.best_tool_for_vuln(vuln_type, top_n)
+
     # ── Target profiles ────────────────────────────────────────────────────────
 
     def upsert_target_profile(self, domain: str, tech_stack: list[str] | None = None,
@@ -250,6 +281,10 @@ class Neo4jKnowledgeBase:
         except Exception as exc:
             log.debug("upsert_target_profile failed: %s", exc)
 
+    def upsert_target_profile_sync(self, domain: str, tech_stack: list[str] | None = None,
+                                   waf: str = "", scope_notes: str = ""):
+        return self.upsert_target_profile(domain, tech_stack, waf, scope_notes)
+
     def get_target_profile(self, domain: str) -> dict | None:
         if not self._available:
             return None
@@ -274,6 +309,12 @@ class Neo4jKnowledgeBase:
         except Exception as exc:
             log.debug("get_target_profile failed: %s", exc)
             return None
+
+    def get_target_profile_sync(self, domain: str) -> dict | None:
+        """Alias for interface parity with LearningRepository.get_target_profile_sync
+        (this class's Neo4j driver calls are already synchronous, so no thread/event-loop
+        bridging is needed here)."""
+        return self.get_target_profile(domain)
 
     # ── Pattern library ────────────────────────────────────────────────────────
 
@@ -329,6 +370,13 @@ class Neo4jKnowledgeBase:
         except Exception as exc:
             log.debug("patterns_for_tech_stack failed: %s", exc)
             return []
+
+    def upsert_pattern_sync(self, tech_stack: list[str], vuln_type: str,
+                            cvss: float = 0.0, best_tool: str = ""):
+        return self.upsert_pattern(tech_stack, vuln_type, cvss, best_tool)
+
+    def patterns_for_tech_stack_sync(self, tech_stack: list[str]) -> list[dict]:
+        return self.patterns_for_tech_stack(tech_stack)
 
     # ── Analytics ──────────────────────────────────────────────────────────────
 

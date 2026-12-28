@@ -36,6 +36,17 @@ import urllib3
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
+# Load repo-root .env before any oneinfinity submodule reads os.environ (mirrors
+# web/backend/main.py so NEO4J_URI/POSTGRES_URL/REDIS_URL/API keys etc. are
+# consistent between the CLI and the web UI entrypoints).
+try:
+    from dotenv import load_dotenv as _load_dotenv
+    _env_file = Path(__file__).resolve().parent.parent.parent.parent / ".env"
+    if _env_file.exists():
+        _load_dotenv(_env_file, override=True)
+except ImportError:
+    pass
+
 from oneinfinity.infra.path_manager import findings_db_path, raw_dir, resolve_output_dir, workspace_root
 from oneinfinity.cli._helpers import (
     CLI_COMMAND, WORKSPACE_DIRNAME, LEGACY_WORKSPACE_DIRNAME,

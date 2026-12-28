@@ -77,7 +77,7 @@ class PluginRegistry:
         count = 0
         for finder, module_name, is_pkg in pkgutil.walk_packages(
             path=[str(plugins_dir)],
-            prefix="plugins.",
+            prefix="oneinfinity.plugins.",
             onerror=lambda name: log.error("Error walking %s", name),
         ):
             if is_pkg:

@@ -342,7 +342,7 @@ def cmd_pipeline_secrets(args):
 
     section("Gitleaks")
     if is_available("gitleaks"):
-        result = reg.run("gitleaks", target=target, timeout=120)
+        result = reg.run("gitleaks", target=target, timeout=120, target_type=target_type)
         if result.success and isinstance(result.data, dict):
             secrets = result.data.get("secrets", [])
             if secrets:

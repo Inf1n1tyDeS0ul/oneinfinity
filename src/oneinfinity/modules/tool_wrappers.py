@@ -1313,19 +1313,26 @@ def run_trufflehog(target: str, target_type: str = "filesystem",
 
 
 def run_gitleaks(target: str, report_path: str = "",
-                 timeout: int = 120) -> ToolResult:
-    """Scan git repo for secrets with gitleaks."""
+                 timeout: int = 120, target_type: str = "auto") -> ToolResult:
+    """
+    Scan for secrets with gitleaks.
+    target_type: "filesystem" (plain dir/file, no git history) | "git" (local
+    git repo -- scans full history) | "auto" (detect: git repo if target/.git
+    exists, else filesystem).
+    """
     fd, tmp_report = tempfile.mkstemp(suffix="_gitleaks.json")
     os.close(fd)
     effective_report = report_path or tmp_report
     try:
-        cmd = [
-            "gitleaks", "detect",
-            "--source", target,
-            "--report-format", "json",
-            "--report-path", effective_report,
-            "--exit-code", "0",  # don't fail on findings
-        ]
+        is_git_repo = (Path(target) / ".git").exists()
+        use_dir_mode = target_type == "filesystem" or (target_type == "auto" and not is_git_repo)
+        cmd = (
+            ["gitleaks", "dir", target, "--report-format", "json",
+             "--report-path", effective_report, "--exit-code", "0"]
+            if use_dir_mode else
+            ["gitleaks", "detect", "--source", target, "--report-format", "json",
+             "--report-path", effective_report, "--exit-code", "0"]
+        )  # --exit-code 0: don't fail the wrapper on findings
         result = _wrap("gitleaks", cmd, timeout=timeout)
         if Path(effective_report).exists():
             try:
