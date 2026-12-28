@@ -32,6 +32,7 @@ GOD_MODE_LOG_DIR = GOD_MODE_DIR / "logs"
 CONVERGENCE_EMPTY_ITERS_REQUIRED = 2   # 2 consecutive research iters with 0 new findings
 EVENT_UNLOCK_VULN_THRESHOLD = 1        # Reduced from 3 — unlock Research earlier in God Mode
 EVENT_UNLOCK_ENDPOINT_THRESHOLD = 5   # Reduced from 10 — unlock Swarm earlier in God Mode
+MAX_AUTO_RESUMES = 3   # crash-loop guard: stop auto-resuming a scan_id after this many attempts
 
 
 # ── Scan Tier — max_time defaults (Phase 1: Extended Time Budget Tiers) ───────
@@ -269,7 +270,21 @@ class GodModeSession:
     waf_vendor: str = ""                              # "cloudflare"|"akamai"|"aws_waf"|...
     waf_bypass_payloads: dict = field(default_factory=dict)  # {vuln_type: [bypass_payloads]}
     insights: list = field(default_factory=list)  # AI reasoning events for Intelligence Stream
+    resume_count: int = 0   # incremented each time resume() reconstructs this session after a crash/restart
+    no_swarm: bool = False      # carried forward so resume() doesn't add missions the original scan excluded
+    no_research: bool = False   # (these are run() parameters, not otherwise persisted anywhere)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
+
+    @classmethod
+    def from_state_dict(cls, state: dict) -> "GodModeSession":
+        """Reconstruct a session from a persisted state-file dict (resume() path).
+        Filters to known dataclass fields only — tolerant of older state files
+        missing newer fields (they fall back to their dataclass default) and of
+        extra non-field keys the serializer adds (elapsed_seconds)."""
+        import dataclasses as _dc
+        valid = {f.name for f in _dc.fields(cls) if f.name != "_lock"}
+        kwargs = {k: v for k, v in state.items() if k in valid}
+        return cls(**kwargs)
 
     def add_findings(self, count: int) -> None:
         """Thread-safe increment of finding_count."""
@@ -3439,6 +3454,8 @@ class GodModeConductor:
             scan_tier=scan_tier or "",
             max_time=int(SCAN_TIER_MAX_TIME.get(scan_tier, max_time) or 0),
             max_findings=int(max_findings or 0),
+            no_swarm=no_swarm,
+            no_research=no_research,
         )
         self._session = session
         self._convergence._scan_id = scan_id  # Phase 3: coverage ledger keyed to this scan
@@ -3542,6 +3559,100 @@ class GodModeConductor:
 
         # ── Foreground: run stages 2–5 directly ───────────────────────────
         self._run_stages_2_to_5(session, foundation, no_swarm, no_research, report_fmt)
+        _rate_monitor.stop()
+        return session
+
+    def resume(self, scan_id: str) -> Optional[GodModeSession]:
+        """
+        Continue a GOD MODE session whose process died mid-run (server crash
+        or restart) — never one the user intentionally stopped or that already
+        reached a terminal state (those have terminated_by set, or a .stop
+        sentinel on disk, and must not be re-launched).
+
+        Granularity is per-mission, not per-step: completed missions
+        (session.missions[name] == "done", carried forward from the state
+        file) are not re-run — see the skip-guard in _run_stages_2_to_5 and
+        the per-mission status checks before each .start() call below it.
+        Foundation (recon, WAF-bypass payload generation) is always re-run —
+        its results live on the FoundationMission/recon object, which is not
+        persisted at that granularity, so there is nothing to resume there.
+        It is idempotent and bounded in cost (same as a fresh scan's Stage 1),
+        and downstream finding storage is dedup'd, so re-running it cannot
+        duplicate findings.
+        """
+        state = GodModeStateFile(scan_id).read()
+        if state is None:
+            log.warning("[GOD MODE] resume(%s): no state file found — cannot resume", scan_id)
+            return None
+        if state.get("terminated_by"):
+            log.info("[GOD MODE] resume(%s): already terminated (%s) — not resuming",
+                      scan_id, state.get("terminated_by"))
+            return None
+
+        session = GodModeSession.from_state_dict(state)
+        self._state_file = GodModeStateFile(scan_id)
+        if session.resume_count >= MAX_AUTO_RESUMES:
+            log.warning("[GOD MODE] resume(%s): hit max auto-resume cap (%d) — marking failed instead "
+                        "of resuming again", scan_id, MAX_AUTO_RESUMES)
+            session.terminated_by = "error"
+            self._state_file.write(session)
+            return session
+
+        # If the time budget was already exhausted before the process even
+        # died, don't pay Foundation's cost (network calls, WAF probing —
+        # typically tens of seconds) just to immediately re-finalize on the
+        # first convergence tick. Finalize now instead.
+        if session.max_time > 0 and session.elapsed() >= session.max_time:
+            log.info("[GOD MODE] resume(%s): max_time already exceeded before resume "
+                      "(elapsed=%.0fs, max=%ds) — finalizing without re-running Foundation",
+                      scan_id, session.elapsed(), session.max_time)
+            session.terminated_by = "time"
+            self._state_file.write(session)
+            return session
+
+        session.resume_count += 1
+        session.log_path = self._setup_logging(scan_id)
+        self._session = session
+        self._convergence._scan_id = scan_id
+        session.add_insight(
+            "resume",
+            f"Process restarted mid-scan (resume #{session.resume_count}) — "
+            f"{len(session.phases_complete)} mission(s) already done, "
+            f"{session.finding_count} finding(s) so far",
+            "Re-run Foundation (not persisted at mission granularity), "
+            "skip already-done missions, relaunch the rest",
+            "ok",
+        )
+        self._state_file.write(session)
+        log.info("[GOD MODE] Resuming session %s (resume #%d) — target=%s, %d findings, done=%s",
+                  scan_id, session.resume_count, session.target, session.finding_count,
+                  session.phases_complete)
+        print(f"\n[*] GOD MODE — RESUMING Session: {scan_id} (resume #{session.resume_count})")
+        print(f"    Target:    {session.target}")
+        print(f"    Findings so far:       {session.finding_count}")
+        print(f"    Missions already done: {session.phases_complete}")
+
+        _rate_monitor = FindingRateMonitor(session)
+        _rate_monitor.start()
+
+        print(f"\n[*] Stage 1: Foundation (re-running after resume)...")
+        foundation = FoundationMission()
+        self._foundation = foundation
+        try:
+            foundation.run_sync(session)
+        except FoundationError as exc:
+            print(f"\n[!] GOD MODE resume aborted — Foundation failed: {exc}")
+            session.terminated_by = "error"
+            self._state_file.write(session)
+            self._teardown_logging()
+            _rate_monitor.stop()
+            return session
+
+        print(f"    [+] Foundation complete — recon={'ok' if foundation.recon else 'skipped'} "
+              f"app_model={'ok' if foundation.app_model else 'skipped'}")
+
+        self._run_stages_2_to_5(session, foundation, no_swarm=session.no_swarm,
+                                 no_research=session.no_research, report_fmt="markdown")
         _rate_monitor.stop()
         return session
 
@@ -3683,6 +3794,15 @@ class GodModeConductor:
             full_scan, advanced_scan_mission, zero_hypothesis, ai_red_team,
             ai_council, research, swarm, auth_test, chains, report
         ] if m is not None]
+        # Resume support: a carried-forward session (resume(), after a server
+        # restart) has a non-empty `missions` dict from before the crash. Any
+        # mission already recorded 'done' there must not be re-run — every
+        # .start() call site below checks status != 'done' first (or already
+        # had an equivalent 'pending'-only guard).
+        if session.missions:
+            for m in self._missions:
+                if session.missions.get(m.name) == "done":
+                    m.status = "done"
         self._update_session_missions()
 
         # ── Intelligence Daemon: start autonomous OSINT workers ───────────
@@ -3725,24 +3845,27 @@ class GodModeConductor:
             _enforcement = None
 
         try:
-            full_scan.start(session)
+            if full_scan.status != "done":
+                full_scan.start(session)
 
             # ── Phase 4 mission starts ─────────────────────────────────────────────
             # AdvancedScanMission: always-on parallel cross-validation
-            advanced_scan_mission.start(session)
-            log.info("[GOD MODE] AdvancedScanMission started in parallel with FullScanMission")
+            if advanced_scan_mission.status != "done":
+                advanced_scan_mission.start(session)
+                log.info("[GOD MODE] AdvancedScanMission started in parallel with FullScanMission")
 
             # ZeroHypothesisMission: starts now, blocks internally until full_scan.is_done()
-            zero_hypothesis.start(session)
-            log.info("[GOD MODE] ZeroHypothesisMission started — will wait for FullScan completion")
+            if zero_hypothesis.status != "done":
+                zero_hypothesis.start(session)
+                log.info("[GOD MODE] ZeroHypothesisMission started — will wait for FullScan completion")
 
             # AIRedTeamMission: only if AI target was detected
-            if ai_red_team is not None:
+            if ai_red_team is not None and ai_red_team.status != "done":
                 ai_red_team.start(session)
                 log.info("[GOD MODE] AI target detected — AIRedTeamMission launched immediately")
 
             # AICouncilMission: only if AI target was detected
-            if ai_council is not None:
+            if ai_council is not None and ai_council.status != "done":
                 ai_council.start(session)
                 log.info("[GOD MODE] AI target detected — AICouncilMission launched immediately")
 

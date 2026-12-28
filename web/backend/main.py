@@ -205,6 +205,14 @@ async def _lifespan(application):
         import datetime as _dt
         gm_dir = Path.home() / ".oneinfinity"
         imported = 0
+        # Tracks the single most-recently-started god_mode scan that is still
+        # "running" with no terminated_by and no .stop sentinel — i.e. its
+        # process died mid-scan rather than being intentionally stopped or
+        # having already reached a terminal state. Only this one is eligible
+        # for auto-resume below: GodModeConductor only tracks one active
+        # session at a time, so resuming more than one is not meaningful.
+        _resume_candidate_sid = None
+        _resume_candidate_start_ts = -1.0
         for sf in sorted(gm_dir.glob("god-mode-*.json")):
             try:
                 state = _json.loads(sf.read_text())
@@ -225,6 +233,9 @@ async def _lifespan(application):
                           else "completed" if terminated_by
                           else existing.get("status", "running"))
                 start_ts = state.get("start_time")
+                if status == "running" and start_ts and start_ts > _resume_candidate_start_ts:
+                    _resume_candidate_start_ts = start_ts
+                    _resume_candidate_sid = sid
                 elapsed = state.get("elapsed_seconds") or 0
                 started_at = (_dt.datetime.utcfromtimestamp(start_ts).isoformat()
                               if start_ts else existing.get("started_at"))
@@ -258,21 +269,59 @@ async def _lifespan(application):
         if imported:
             log.info("Imported %d God Mode sessions from disk", imported)
         # Any god_mode scan still marked "running" at startup has no live background
-        # task (previous server instance crashed or was killed).  Mark it "failed" so
-        # the UI does not show a perpetual spinner and the scan can be retried.
+        # task (previous server instance crashed or was killed). The single most
+        # recent one is auto-resumed (GodModeConductor.resume) instead of being
+        # marked failed — everything else still gets marked failed so the UI does
+        # not show a perpetual spinner and the scan can be retried manually.
         _startup_ts = _dt.datetime.utcnow().isoformat()
         for _sid, _scan in SCANS.items():
-            if _scan.get("status") == "running":
-                log.warning("Marking orphaned scan %s (%s) as failed (no live task)",
-                            _sid, _scan.get("scan_type", "unknown"))
-                _scan["status"] = "failed"
-                _scan["error"] = "Server restarted while scan was running"
-                _scan["completed_at"] = _startup_ts
-                if _startup_mgr is not None:
-                    try:
-                        await _startup_mgr.save_scan(_scan)
-                    except Exception:
-                        pass
+            if _scan.get("status") != "running":
+                continue
+            if _sid == _resume_candidate_sid and _scan.get("scan_type") == "god_mode":
+                log.warning("Auto-resuming orphaned god_mode scan %s (process restarted mid-scan)", _sid)
+                try:
+                    import threading as _threading_resume
+
+                    def _resume_bg(_rsid: str = _sid) -> None:
+                        _oi_logger, _ws_handler = _attach_god_mode_ws_bridge(_rsid)
+                        try:
+                            from oneinfinity.orchestration.god_mode_engine import get_god_mode_conductor
+                            get_god_mode_conductor().resume(_rsid)
+                            _oi_logger.removeHandler(_ws_handler)
+                            # Mirror _run()'s post-completion sync — without this the
+                            # SCANS entry/DB row stays "running" forever even after the
+                            # resumed scan actually finishes.
+                            _finalize_god_mode_scan(_rsid)
+                        except Exception as _rexc:
+                            _oi_logger.removeHandler(_ws_handler)
+                            log.error("Auto-resume failed for %s: %s", _rsid, _rexc, exc_info=True)
+                            if _rsid in SCANS:
+                                SCANS[_rsid]["status"] = "failed"
+                                SCANS[_rsid]["error"] = f"Auto-resume failed: {_rexc}"
+                                SCANS[_rsid]["completed_at"] = _dt.datetime.utcnow().isoformat()
+                                try:
+                                    from oneinfinity.core.db_manager import get_db_manager_sync as _get_dbm_sync3
+                                    _get_dbm_sync3().sync_save_scan(SCANS[_rsid])
+                                except Exception:
+                                    pass
+
+                    _threading_resume.Thread(
+                        target=_resume_bg, name=f"god-mode-resume-{_sid[:8]}", daemon=False
+                    ).start()
+                    continue   # leave SCANS entry as "running" — resume() owns it now
+                except Exception as _rsetup_exc:
+                    log.error("Could not launch auto-resume for %s: %s", _sid, _rsetup_exc, exc_info=True)
+                    # fall through to the generic orphan-fail handling below
+            log.warning("Marking orphaned scan %s (%s) as failed (no live task)",
+                        _sid, _scan.get("scan_type", "unknown"))
+            _scan["status"] = "failed"
+            _scan["error"] = "Server restarted while scan was running"
+            _scan["completed_at"] = _startup_ts
+            if _startup_mgr is not None:
+                try:
+                    await _startup_mgr.save_scan(_scan)
+                except Exception:
+                    pass
         # Also load per-scan unified_findings.json into VULNERABILITIES (deduplicated)
         try:
             from oneinfinity.findings.findings_utils import deduplicate_findings as _dedup
@@ -6443,6 +6492,74 @@ async def hunter_stop(session_id: str):
 
 # ── GOD MODE ──────────────────────────────────────────────────────────────────
 
+def _attach_god_mode_ws_bridge(scan_id: str):
+    """Bridge god-mode log records -> live WebSocket log panel. Returns
+    (logger, handler) so the caller can logger.removeHandler(handler) when done."""
+    import logging as _logging
+
+    class _WsBridge(_logging.Handler):
+        def emit(self, record):
+            try:
+                lvl = record.levelname.lower()
+                level = "error" if lvl == "error" else "warn" if lvl == "warning" else "info"
+                _add_log(record.getMessage(), level, "god-mode", scan_id)
+            except Exception:
+                pass
+
+    handler = _WsBridge()
+    handler.setLevel(_logging.INFO)
+    logger = _logging.getLogger("oneinfinity")
+    logger.addHandler(handler)
+    return logger, handler
+
+
+def _finalize_god_mode_scan(scan_id: str) -> None:
+    """Shared post-completion sync, called after GodModeConductor.run() or
+    .resume() returns: pulls the final state-file snapshot into SCANS/DB and
+    syncs findings into the ingestion engine. Used by both the normal launch
+    path (god_mode_run's _run) and the crash-resume path (_resume_bg in
+    _lifespan) so the two can never drift out of sync with each other."""
+    try:
+        from oneinfinity.orchestration.god_mode_engine import get_god_mode_conductor
+        state = get_god_mode_conductor().status(scan_id)
+        if state and scan_id in SCANS:
+            terminated_by = state.get("terminated_by") or ""
+            SCANS[scan_id]["status"] = "stopped" if terminated_by == "stop" else "completed"
+            SCANS[scan_id]["findings_count"] = state.get("finding_count", 0)
+            SCANS[scan_id]["completed_at"] = datetime.utcnow().isoformat()
+            SCANS[scan_id]["progress"] = 100
+            from oneinfinity.core.db_manager import get_db_manager_sync as _get_dbm_sync
+            _get_dbm_sync().sync_save_scan(SCANS[scan_id])
+        # Sync findings from in-memory SCANS dict to the ingestion engine
+        # so that report generation (which reads from ingestion engine) sees them
+        try:
+            from oneinfinity.findings.result_ingestion_engine import get_ingestion_engine, RawResult
+            ie = get_ingestion_engine()
+            scan_findings = SCANS.get(scan_id, {}).get("findings", [])
+            for finding in scan_findings:
+                try:
+                    fd = finding.to_dict() if hasattr(finding, "to_dict") else finding
+                    ie.ingest(RawResult(scan_id=scan_id, source="god-mode-api-sync", raw=fd))
+                except Exception as _exc:
+                    log.debug("god-mode ingestion sync: %s", _exc)
+            log.info("god-mode: synced %d finding(s) to ingestion engine", len(scan_findings))
+
+            # Update findings_count to reflect VALIDATED count (post-ingestion)
+            validated_count = len([v for v in VULNERABILITIES.values() if v.get("scan_id") == scan_id])
+            if scan_id in SCANS and validated_count != SCANS[scan_id].get("findings_count"):
+                log.info(
+                    f"god-mode: adjusted findings_count {SCANS[scan_id]['findings_count']} -> {validated_count} "
+                    f"(validation filtered {SCANS[scan_id]['findings_count'] - validated_count} findings)"
+                )
+                SCANS[scan_id]["findings_count"] = validated_count
+                from oneinfinity.core.db_manager import get_db_manager_sync as _get_dbm_sync2
+                _get_dbm_sync2().sync_save_scan(SCANS[scan_id])
+        except Exception as exc:
+            log.warning("god-mode ingestion sync failed (non-fatal): %s", exc)
+    except Exception as exc:
+        log.warning("_finalize_god_mode_scan(%s) failed (non-fatal): %s", scan_id, exc)
+
+
 @app.post("/api/god-mode/run", dependencies=[Depends(_require_auth)])
 async def god_mode_run(request: Request, background_tasks: BackgroundTasks):
     """Launch a GOD MODE session in background."""
@@ -6516,24 +6633,11 @@ async def god_mode_run(request: Request, background_tasks: BackgroundTasks):
     await (await get_mgr()).save_scan(_gm_scan_entry)
 
     def _run():
+        _oi_logger, _ws_handler = _attach_god_mode_ws_bridge(scan_id)
         try:
             import sys as _s, os as _o
             _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__)) + "/../..")
             from oneinfinity.orchestration.god_mode_engine import get_god_mode_conductor
-            # Bridge god-mode log records → live WebSocket log panel
-            import logging as _logging
-            class _WsBridge(_logging.Handler):
-                def emit(self, record):
-                    try:
-                        lvl = record.levelname.lower()
-                        level = "error" if lvl == "error" else "warn" if lvl == "warning" else "info"
-                        _add_log(record.getMessage(), level, "god-mode", scan_id)
-                    except Exception:
-                        pass
-            _ws_handler = _WsBridge()
-            _ws_handler.setLevel(_logging.INFO)
-            _oi_logger = _logging.getLogger("oneinfinity")
-            _oi_logger.addHandler(_ws_handler)
             conductor = get_god_mode_conductor()
             conductor.run(
                 target=target,
@@ -6545,46 +6649,8 @@ async def god_mode_run(request: Request, background_tasks: BackgroundTasks):
                 max_findings=max_findings,
                 scan_tier=scan_tier,
             )
-            # Remove WS bridge handler now that scan is done
             _oi_logger.removeHandler(_ws_handler)
-            # After run() completes (foreground within this background task), sync final state
-            state = conductor.status(scan_id)
-            if state and scan_id in SCANS:
-                terminated_by = state.get("terminated_by") or ""
-                SCANS[scan_id]["status"] = "stopped" if terminated_by == "stop" else "completed"
-                SCANS[scan_id]["findings_count"] = state.get("finding_count", 0)
-                SCANS[scan_id]["completed_at"] = datetime.utcnow().isoformat()
-                SCANS[scan_id]["progress"] = 100
-                from oneinfinity.core.db_manager import get_db_manager_sync as _get_dbm_sync
-                _get_dbm_sync().sync_save_scan(SCANS[scan_id])
-            # Sync findings from in-memory SCANS dict to the ingestion engine
-            # so that report generation (which reads from ingestion engine) sees them
-            try:
-                from oneinfinity.findings.result_ingestion_engine import get_ingestion_engine, RawResult
-                ie = get_ingestion_engine()
-                scan_findings = SCANS.get(scan_id, {}).get("findings", [])
-                for finding in scan_findings:
-                    try:
-                        fd = finding.to_dict() if hasattr(finding, "to_dict") else finding
-                        ie.ingest(RawResult(scan_id=scan_id, source="god-mode-api-sync", raw=fd))
-                    except Exception as _exc:
-                        log.debug("god-mode ingestion sync: %s", _exc)
-                log.info("god-mode: synced %d finding(s) to ingestion engine", len(scan_findings))
-
-                # Update findings_count to reflect VALIDATED count (post-ingestion)
-                # Count only findings that passed validation and are in VULNERABILITIES
-                validated_count = len([v for v in VULNERABILITIES.values() if v.get("scan_id") == scan_id])
-                if validated_count != SCANS[scan_id]["findings_count"]:
-                    log.info(
-                        f"god-mode: adjusted findings_count {SCANS[scan_id]['findings_count']} → {validated_count} "
-                        f"(validation filtered {SCANS[scan_id]['findings_count'] - validated_count} findings)"
-                    )
-                    SCANS[scan_id]["findings_count"] = validated_count
-                    # Persist updated count to DB
-                    from oneinfinity.core.db_manager import get_db_manager_sync as _get_dbm_sync2
-                    _get_dbm_sync2().sync_save_scan(SCANS[scan_id])
-            except Exception as exc:
-                log.warning("god-mode ingestion sync failed (non-fatal): %s", exc)
+            _finalize_god_mode_scan(scan_id)
         except Exception as exc:
             _oi_logger.removeHandler(_ws_handler)
             log.exception("[god-mode] Background task failed for scan %s", scan_id)
