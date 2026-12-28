@@ -6644,6 +6644,39 @@ async def god_mode_approve(req: GodModeApproveRequest):
         raise HTTPException(status_code=500, detail=str(exc))
 
 
+async def _enrich_god_mode_status(data: dict) -> dict:
+    """Augment the raw state-file dict with the live HUD metrics (VitalSignsHUD):
+    asset_count / coverage_percent from the in-process CoverageLedger (fed live
+    by NEW_ENDPOINT/SURFACE_TESTED events during the scan), confidence_score
+    from Postgres, avg_ema (findings/min velocity) from finding_count+elapsed.
+    Best-effort: any failure leaves the corresponding field at 0, never raises.
+    """
+    scan_id = data.get("scan_id")
+    if not scan_id:
+        return data
+    try:
+        from oneinfinity.orchestration.coverage_ledger import get_ledger
+        ledger = get_ledger(scan_id)
+        declared = ledger.declared_count()
+        data["asset_count"] = declared
+        data["coverage_percent"] = round((ledger.coverage_ratio() * 100)) if declared else 0
+    except Exception:
+        data.setdefault("asset_count", 0)
+        data.setdefault("coverage_percent", 0)
+    try:
+        mgr = await get_mgr()
+        stats = await mgr.get_confidence_stats(scan_id) if mgr else {"avg_confidence": 0.0}
+        data["confidence_score"] = round(stats.get("avg_confidence", 0.0), 2)
+    except Exception:
+        data.setdefault("confidence_score", 0.0)
+    try:
+        elapsed_min = max((data.get("elapsed_seconds") or 0) / 60.0, 1 / 60.0)
+        data["avg_ema"] = round((data.get("finding_count") or 0) / elapsed_min, 2)
+    except Exception:
+        data.setdefault("avg_ema", 0.0)
+    return data
+
+
 @app.get("/api/god-mode/status")
 async def god_mode_status_latest():
     """Status of most recent GOD MODE session."""
@@ -6656,7 +6689,9 @@ async def god_mode_status_latest():
             asyncio.to_thread(get_god_mode_conductor().status),
             timeout=5.0,
         )
-        return data if data is not None else {"status": "no_session"}
+        if data is None:
+            return {"status": "no_session"}
+        return await _enrich_god_mode_status(data)
     except asyncio.TimeoutError:
         return {"status": "no_session", "detail": "status_timeout"}
     except Exception as exc:
@@ -6673,7 +6708,7 @@ async def god_mode_status_by_id(scan_id: str):
         data = get_god_mode_conductor().status(scan_id)
         if data is None:
             raise HTTPException(status_code=404, detail=f"Session {scan_id} not found")
-        return data
+        return await _enrich_god_mode_status(data)
     except HTTPException:
         raise
     except Exception as exc:

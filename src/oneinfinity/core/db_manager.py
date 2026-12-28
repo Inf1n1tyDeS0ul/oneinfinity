@@ -333,6 +333,43 @@ class DBManager:
             log.warning("DBManager._pg_get_findings failed: %s", exc)
             return []
 
+    async def get_confidence_stats(self, scan_id: str) -> dict:
+        """Lightweight {count, avg_confidence} for a scan — used by live HUD polling.
+        Avoids get_findings()'s full-row/1000-limit cost for a single aggregate."""
+        if self.mode in ("distributed", "postgres"):
+            return await self._pg_get_confidence_stats(scan_id)
+        return self._sqlite_get_confidence_stats(scan_id)
+
+    async def _pg_get_confidence_stats(self, scan_id: str) -> dict:
+        try:
+            async with (await self._pool()).connection() as conn:
+                rows = await conn.execute(
+                    "SELECT COUNT(*), AVG(confidence) FROM findings "
+                    "WHERE scan_id = %s AND confidence IS NOT NULL",
+                    (scan_id,),
+                )
+                async for count, avg_confidence in rows:
+                    return {"count": count or 0, "avg_confidence": float(avg_confidence) if avg_confidence is not None else 0.0}
+                return {"count": 0, "avg_confidence": 0.0}
+        except Exception as exc:
+            log.warning("DBManager._pg_get_confidence_stats failed: %s", exc)
+            return {"count": 0, "avg_confidence": 0.0}
+
+    def _sqlite_get_confidence_stats(self, scan_id: str) -> dict:
+        import sqlite3 as _sq
+        try:
+            with _sq.connect(str(self._sqlite_path)) as conn:
+                row = conn.execute(
+                    "SELECT COUNT(*), AVG(confidence) FROM findings "
+                    "WHERE scan_id = ? AND confidence IS NOT NULL",
+                    (scan_id,),
+                ).fetchone()
+                count, avg_confidence = row if row else (0, None)
+                return {"count": count or 0, "avg_confidence": float(avg_confidence) if avg_confidence is not None else 0.0}
+        except Exception as exc:
+            log.warning("DBManager._sqlite_get_confidence_stats failed: %s", exc)
+            return {"count": 0, "avg_confidence": 0.0}
+
     async def check_and_save_finding(self, finding: dict) -> bool:
         """Dedup-aware insert. Returns True if stored (new), False if duplicate."""
         fid = finding.get("finding_id") or str(uuid.uuid4())[:12]
