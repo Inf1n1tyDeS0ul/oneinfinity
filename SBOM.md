@@ -119,7 +119,7 @@ Regenerated after every completed item in `UPGRADE_AND_SBOM_PLAN.md`; this snaps
 | androguard | 4.1.4 |
 | annotated-doc | 0.0.4 |
 | annotated-types | 0.7.0 |
-| anthropic | 0.112.0 |
+| anthropic | 2.25.0 |
 | anyio | 4.16.0 |
 | apkid | 3.2.0 |
 | apkInspector | 1.4.0 |
@@ -364,7 +364,7 @@ Regenerated after every completed item in `UPGRADE_AND_SBOM_PLAN.md`; this snaps
 | objection | 1.12.5 |
 | ollama | 0.6.2 |
 | oneinfinity | 2.0.0 |
-| openai | 1.109.1 |
+| openai | 2.9.0 |
 | openpyxl | 3.1.5 |
 | openstep-parser | 2.0.3 |
 | opentelemetry-api | 1.46.2 |
