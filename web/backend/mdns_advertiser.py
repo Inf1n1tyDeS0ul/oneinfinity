@@ -4,6 +4,7 @@ mDNS Service Advertising for Mobile Companion Auto-Discovery
 Advertises OneInfinity backend on local network so mobile apps can find it automatically.
 """
 
+import os
 import socket
 from typing import Optional
 
@@ -43,10 +44,17 @@ class MdnsAdvertiser:
             if local_ip == "127.0.0.1":
                 print("[mDNS] Warning: Could only detect loopback IP. Real devices may not find the backend.")
 
+            # Unique instance name per process: hostname + PID. A hardcoded
+            # literal name collides (zeroconf.NonUniqueNameException, caught
+            # below with an empty message) with any other host/process
+            # already advertising the same name, or a stale un-expired
+            # record left by a crashed instance on this same host.
+            instance_name = f"OneInfinity Backend {hostname}-{os.getpid()}"
+
             # Create service info
             self.service_info = ServiceInfo(
                 "_oneinfinity._tcp.local.",
-                "OneInfinity Backend._oneinfinity._tcp.local.",
+                f"{instance_name}._oneinfinity._tcp.local.",
                 addresses=[socket.inet_aton(local_ip)],
                 port=self.port,
                 properties={
@@ -61,7 +69,7 @@ class MdnsAdvertiser:
             # Register service
             self.zeroconf = Zeroconf()
             self.zeroconf.register_service(self.service_info)
-            print(f"[mDNS] Advertising backend at {local_ip}:{self.port}")
+            print(f"[mDNS] Advertising backend at {local_ip}:{self.port} as {instance_name}")
 
         except ImportError:
             print("[mDNS] zeroconf not installed, skipping mDNS advertising")
