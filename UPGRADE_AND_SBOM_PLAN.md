@@ -52,7 +52,7 @@ status table, not skipped silently.
 
 | # | Item | Current → Latest | Status | Call sites (to fill in before touching) |
 |---|---|---|---|---|
-| 1.1 | bcrypt | 4.0.1 → 5.1.0 | TODO | |
+| 1.1 | bcrypt | 4.0.1 → 5.1.0 | DONE | Zero direct call sites in our own code (verified: whole-repo grep for `bcrypt` import/call — only hash-format regex patterns in secret-detection tooling, and doc/test string literals). Transitive via `paramiko` (unused directly) and `mobsf` (REST-API wrapper only, never `import mobsf`). pip flagged `mobsf==4.4.5 requires bcrypt==4.0.1` as an exact-pin conflict; verified empirically with `import mobsf` and `mobsf_wrapper` both importing cleanly on 5.1.0 — stale overcautious pin, not a real break. Verified via the 4 standing gates (no bespoke test — none would exercise real behavior, would be fake). |
 | 1.2 | cryptography | 44.0.3 → 51.0.1 | TODO | |
 | 1.3 | Other narrow single-purpose major bumps (semver, sqlparse, service-identity, etc.) | varies | TODO | one sub-item each, same discipline |
 | 1.4 | anthropic SDK | 0.112.0 → 2.25.0 | TODO | wide blast radius — every LLM call in `infra/llm_provider.py` and callers |
