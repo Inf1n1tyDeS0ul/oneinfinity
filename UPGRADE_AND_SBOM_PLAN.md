@@ -42,10 +42,10 @@ status table, not skipped silently.
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 0.1 | OS packages (apt) | DONE | 19 patch packages applied; docker-ce bump restarted all containers cleanly (volumes intact), confirmed healthy |
-| 0.2 | Go-based recon tools (39 binaries) | IN PROGRESS | Exact module paths extracted via `go version -m`; backup taken at `~/go/bin.bak-20261228`; updates paused mid-run for this plan |
-| 0.3 | nuclei-templates | TODO | `nuclei -update-templates` |
-| 0.4 | DB images, same major tag (`postgres:16`, `neo4j:5`, `redis:7-alpine`) | TODO | `docker compose pull` within pinned major — gets newest patch only |
-| 0.5 | Python packages, latest stays within current major | TODO | Filter `pip list --outdated` by major-version match before bumping |
+| 0.2 | Go-based recon tools (41 binaries) | DONE | 40/41 updated to latest (nuclei v3.11.1 required a toolchain bump to go1.26.12, auto-resolved). `getJS` stuck at v1.0.0: its own go.mod does not declare the Go >=1.26 that a transitive dependency (goquery) now requires, so `go install @latest` cannot auto-upgrade the toolchain -- upstream packaging gap, not fixable here. |
+| 0.3 | nuclei-templates | DONE | Already current, no update available |
+| 0.4 | DB images, same major tag (`postgres:16`, `neo4j:5`, `redis:7-alpine`) | DONE | Confirmed operative compose file is `docker-compose.db.yml` (base `docker-compose.yml`'s `postgres:16-alpine` declaration is stale/unused). Recreated all 3 containers on latest patch digests; data verified intact (954 findings, 10778 nodes, 70 redis keys unchanged); backend healthy against them. |
+| 0.5 | Python packages, latest stays within current major | DONE | 144/162 bulk-upgraded (see detail below). 18 deferred — each needs a coupled major bump handled individually in Phase 1 (rows 1.7-1.14). All 4 gates pass; `test_upgrade_crypto_mitm.py`, `test_semantic_cache.py`, `test_graph_api.py` pass; `mitmdump --version` sane. |
 | 0.6 | npm packages, `npm update` (respects package.json semver range) | TODO | |
 
 ## Phase 1 — Tier 2 Python, narrow blast radius first
@@ -53,11 +53,20 @@ status table, not skipped silently.
 | # | Item | Current → Latest | Status | Call sites (to fill in before touching) |
 |---|---|---|---|---|
 | 1.1 | bcrypt | 4.0.1 → 5.1.0 | DONE | Zero direct call sites in our own code (verified: whole-repo grep for `bcrypt` import/call — only hash-format regex patterns in secret-detection tooling, and doc/test string literals). Transitive via `paramiko` (unused directly) and `mobsf` (REST-API wrapper only, never `import mobsf`). pip flagged `mobsf==4.4.5 requires bcrypt==4.0.1` as an exact-pin conflict; verified empirically with `import mobsf` and `mobsf_wrapper` both importing cleanly on 5.1.0 — stale overcautious pin, not a real break. Verified via the 4 standing gates (no bespoke test — none would exercise real behavior, would be fake). |
-| 1.2 | cryptography | 44.0.3 → 51.0.1 | TODO | |
+| 1.2 | cryptography | 44.0.3 → 51.0.1 | DONE | Verified via `test_upgrade_crypto_mitm.py` alongside bcrypt/passlib/mitmproxy. |
 | 1.3 | Other narrow single-purpose major bumps (semver, sqlparse, service-identity, etc.) | varies | TODO | one sub-item each, same discipline |
 | 1.4 | anthropic SDK | 0.112.0 → 2.25.0 | TODO | wide blast radius — every LLM call in `infra/llm_provider.py` and callers |
 | 1.5 | fastapi / starlette | current → latest | TODO | widest blast radius — all of `web/backend/main.py` (11k+ lines) |
 | 1.6 | torch / transformers / tokenizers / huggingface_hub | varies | TODO | ML stack; check spacy/sentence-transformer compatibility pins |
+
+| 1.7 | anthropic SDK + openai SDK + litellm (coupled: `litellm`/`pyrit`/`garak`/`agentic-radar`/`llm` all pin `openai>=2.x`, current is 1.109.1) | 0.112.0→2.25.0 (anthropic), 1.109.1→2.x (openai) | TODO | wide blast radius — `offensive_router.py`/`model_orchestrator.py`; bias-audit required |
+| 1.8 | numpy 2.x ecosystem (`numpy` 1.26.4→2.5.5, pulls `pandas`, `scipy`, `contourpy`; must move with torch/transformers, item 1.6) | varies | TODO | couple with item 1.6 — do together |
+| 1.9 | LangChain/LangGraph ecosystem (`langchain-core` 0.1.53→1.4.7+, `langchain-classic`, `langgraph`, `langgraph-checkpoint`, `langgraph-prebuilt`, `langgraph-sdk`, `langsmith`) | 0.x→1.x | TODO | full ecosystem major migration, not a leaf bump |
+| 1.10 | mitmproxy | 12.1.2→12.3.2 | BLOCKED | mitmproxy 12.3.2 pins bcrypt `==5.0.0` exactly; we're on bcrypt 5.1.0 (item 1.1, deliberate + tested). Needs a decision: downgrade bcrypt back to 5.0.0, or stay on mitmproxy 12.1.2 (currently verified working). Pausing per plan rule 9. |
+| 1.11 | mobsf | 4.4.5→4.7.1 | TODO | needs `lief>=1.0.0` (currently 0.16.7) |
+| 1.12 | presidio_analyzer + presidio_anonymizer | 2.2.358→2.2.366 | BLOCKED | presidio-anonymizer 2.2.366 pins `cryptography<51.0.0`; we're on 51.0.1 (item 1.2, deliberate + tested). Same shape of conflict as 1.10 — needs a decision. |
+| 1.13 | datasets + grpcio-tools (companion bumps: `huggingface-hub`→1.31+, `protobuf`→7.35+) | varies | TODO | protobuf bump has its own wide blast radius (grpc, google-api clients, opentelemetry) — check before bumping |
+| 1.14 | frida + frida-tools | 17.15.3→17.32.3 / 14.10.4→14.13.2 | TODO | `pip install --upgrade` on this pair alone triggers exhaustive resolver backtracking (tried down to frida-tools 14.8.1) — needs a manually-pinned compatible pair, not `@latest` |
 
 ## Phase 2 — Tier 2 Frontend, narrow to wide
 
