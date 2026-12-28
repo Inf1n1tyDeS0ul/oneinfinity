@@ -235,7 +235,13 @@ async def _lifespan(application):
                                       else "completed" if terminated_by
                                       else existing.get("status", "running"))
                 _candidate_start_ts = state.get("start_time")
-                if (_candidate_status == "running" and _candidate_start_ts
+                # Resume eligibility must come ONLY from the state file's own
+                # terminated_by — never from existing/DB-cached status, which can be
+                # stale (e.g. a previous restart's failed resume attempt wrote
+                # status="failed" to the DB without the scan itself having actually
+                # terminated; trusting existing.status here would then permanently
+                # treat every future restart's genuinely-still-going scan as ineligible).
+                if (not terminated_by and _candidate_start_ts
                         and _candidate_start_ts > _resume_candidate_start_ts):
                     _resume_candidate_start_ts = _candidate_start_ts
                     _resume_candidate_sid = sid
@@ -282,15 +288,26 @@ async def _lifespan(application):
         # marked failed — everything else still gets marked failed so the UI does
         # not show a perpetual spinner and the scan can be retried manually.
         _startup_ts = _dt.datetime.utcnow().isoformat()
-        for _sid, _scan in SCANS.items():
-            if _scan.get("status") != "running":
-                continue
-            if _sid == _resume_candidate_sid and _scan.get("scan_type") == "god_mode":
-                log.warning("Auto-resuming orphaned god_mode scan %s (process restarted mid-scan)", _sid)
+        # Handle the resume candidate FIRST, independent of whatever status is
+        # currently cached in SCANS[sid] — that cache can be stale (see the
+        # dedup-skip note above; a prior failed resume attempt, or any other
+        # desync, can leave it saying "failed" even though the state file's
+        # terminated_by proves the scan was never actually terminated). The
+        # state file, not the SCANS cache, is authoritative for this decision.
+        if _resume_candidate_sid is not None:
+            _cand = SCANS.get(_resume_candidate_sid)
+            if _cand is not None and _cand.get("status") != "running":
+                log.info("Correcting stale cached status %r -> 'running' for resume candidate %s",
+                         _cand.get("status"), _resume_candidate_sid)
+                _cand["status"] = "running"
+                _cand["error"] = ""
+            if _cand is not None:
+                log.warning("Auto-resuming orphaned god_mode scan %s (process restarted mid-scan)",
+                            _resume_candidate_sid)
                 try:
                     import threading as _threading_resume
 
-                    def _resume_bg(_rsid: str = _sid) -> None:
+                    def _resume_bg(_rsid: str = _resume_candidate_sid) -> None:
                         _oi_logger, _ws_handler = _attach_god_mode_ws_bridge(_rsid)
                         try:
                             from oneinfinity.orchestration.god_mode_engine import get_god_mode_conductor
@@ -314,12 +331,19 @@ async def _lifespan(application):
                                     pass
 
                     _threading_resume.Thread(
-                        target=_resume_bg, name=f"god-mode-resume-{_sid[:8]}", daemon=False
+                        target=_resume_bg, name=f"god-mode-resume-{_resume_candidate_sid[:8]}", daemon=False
                     ).start()
-                    continue   # leave SCANS entry as "running" — resume() owns it now
                 except Exception as _rsetup_exc:
-                    log.error("Could not launch auto-resume for %s: %s", _sid, _rsetup_exc, exc_info=True)
-                    # fall through to the generic orphan-fail handling below
+                    log.error("Could not launch auto-resume for %s: %s",
+                              _resume_candidate_sid, _rsetup_exc, exc_info=True)
+                    _cand["status"] = "failed"
+                    _cand["error"] = "Server restarted while scan was running — resume launch failed"
+                    _cand["completed_at"] = _startup_ts
+        for _sid, _scan in SCANS.items():
+            if _sid == _resume_candidate_sid:
+                continue   # already handled above, successfully or not
+            if _scan.get("status") != "running":
+                continue
             log.warning("Marking orphaned scan %s (%s) as failed (no live task)",
                         _sid, _scan.get("scan_type", "unknown"))
             _scan["status"] = "failed"
