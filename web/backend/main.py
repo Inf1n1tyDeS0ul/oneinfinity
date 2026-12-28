@@ -411,8 +411,13 @@ async def _lifespan(application):
 
     # Start mDNS advertising for mobile companion auto-discovery
     try:
-        from .mdns_advertiser import start_mdns_advertising, stop_mdns_advertising
-        start_mdns_advertising(port=int(os.environ.get("API_PORT", "47291")))
+        # Bare import, not relative: main.py runs as a script (__main__), so
+        # `from .mdns_advertiser import ...` always raises "attempted relative
+        # import with no known parent package" — web/backend/ is on sys.path
+        # when run this way, matching every other sibling-module import here
+        # (e.g. `import mobile_agent_api`).
+        import mdns_advertiser
+        mdns_advertiser.start_mdns_advertising(port=int(os.environ.get("API_PORT", "47291")))
     except Exception as mdns_err:
         log.warning(f"Could not start mDNS advertising: {mdns_err}")
 
@@ -448,8 +453,8 @@ async def _lifespan(application):
 
     # Stop mDNS advertising
     try:
-        from .mdns_advertiser import stop_mdns_advertising
-        stop_mdns_advertising()
+        import mdns_advertiser
+        mdns_advertiser.stop_mdns_advertising()
     except Exception:
         pass
 

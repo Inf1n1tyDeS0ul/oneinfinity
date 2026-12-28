@@ -107,6 +107,12 @@ class EventType(str, Enum):
     # probe runs against a URL, independent of whether it found anything —
     # feeds orchestration/coverage_ledger.py's declared-vs-tested tracking.
 
+    FORENSIC_SIGNAL       = "FORENSIC_SIGNAL"
+    # Payload: {type, payload/scan_id/appId/level, ...} (shape varies by emitter)
+    # General-purpose UI broadcast channel — web/backend/main.py subscribes at
+    # startup to relay these over the /ws/logs websocket; core/casl.py emits
+    # guard-decision telemetry on it.
+
 
 
 class Priority(int, Enum):

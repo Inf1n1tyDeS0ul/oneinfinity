@@ -656,7 +656,14 @@ class FoundationMission(Mission):
         log.info("[GOD MODE] Foundation Step 3a: TargetDiscoveryEngine")
         try:
             from oneinfinity.recon.target_discovery_engine import TargetDiscoveryEngine
-            _domain = session.target.split("/")[0]
+            from urllib.parse import urlparse
+            # session.target.split("/")[0] breaks on "scheme://host" (two
+            # slashes before the host, not one) — e.g. "http://dtdl.in" would
+            # yield "http:" and fail DNS resolution downstream. urlparse
+            # handles scheme, port, and bare-hostname inputs correctly.
+            _raw_target = session.target
+            _parsed_target = urlparse(_raw_target if "://" in _raw_target else f"//{_raw_target}")
+            _domain = _parsed_target.hostname or _raw_target.split("/")[0]
             _tde = TargetDiscoveryEngine()
             _discovered_targets = _tde.discover_all(seed_domains=[_domain])
             log.info("[GOD MODE] TargetDiscovery: %d targets discovered", len(_discovered_targets))
