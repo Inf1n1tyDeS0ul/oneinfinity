@@ -220,22 +220,30 @@ async def _lifespan(application):
                 if not sid:
                     continue
                 existing = SCANS.get(sid, {})
-                # Skip if in-memory record already has equal/better finding count
-                if existing.get("scan_type") == "god_mode" and existing.get("findings_count", 0) >= state.get("finding_count", 0):
-                    continue
+                # terminated_by/stop-sentinel and the resume-candidate check must run
+                # BEFORE the dedup-skip below: a scan whose DB record already matches
+                # the state file (the common case for a healthy running scan — both
+                # get written together on every state-file save) would otherwise never
+                # reach this check at all, and could never be identified as resumable.
                 terminated_by = state.get("terminated_by") or ""
                 # Any non-empty terminated_by means the scan finished (stop, convergence, all_done, error, time, cap)
                 # A .stop sentinel file on disk also means it was stopped
                 stop_sentinel = gm_dir / f"god-mode-{sid}.stop"
                 if not terminated_by and stop_sentinel.exists():
                     terminated_by = "stop"
-                status = ("stopped" if terminated_by == "stop"
-                          else "completed" if terminated_by
-                          else existing.get("status", "running"))
-                start_ts = state.get("start_time")
-                if status == "running" and start_ts and start_ts > _resume_candidate_start_ts:
-                    _resume_candidate_start_ts = start_ts
+                _candidate_status = ("stopped" if terminated_by == "stop"
+                                      else "completed" if terminated_by
+                                      else existing.get("status", "running"))
+                _candidate_start_ts = state.get("start_time")
+                if (_candidate_status == "running" and _candidate_start_ts
+                        and _candidate_start_ts > _resume_candidate_start_ts):
+                    _resume_candidate_start_ts = _candidate_start_ts
                     _resume_candidate_sid = sid
+                # Skip if in-memory record already has equal/better finding count
+                if existing.get("scan_type") == "god_mode" and existing.get("findings_count", 0) >= state.get("finding_count", 0):
+                    continue
+                status = _candidate_status
+                start_ts = _candidate_start_ts
                 elapsed = state.get("elapsed_seconds") or 0
                 started_at = (_dt.datetime.utcfromtimestamp(start_ts).isoformat()
                               if start_ts else existing.get("started_at"))
