@@ -46,7 +46,7 @@ status table, not skipped silently.
 | 0.3 | nuclei-templates | DONE | Already current, no update available |
 | 0.4 | DB images, same major tag (`postgres:16`, `neo4j:5`, `redis:7-alpine`) | DONE | Confirmed operative compose file is `docker-compose.db.yml` (base `docker-compose.yml`'s `postgres:16-alpine` declaration is stale/unused). Recreated all 3 containers on latest patch digests; data verified intact (954 findings, 10778 nodes, 70 redis keys unchanged); backend healthy against them. |
 | 0.5 | Python packages, latest stays within current major | DONE | 144/162 bulk-upgraded (see detail below). 18 deferred — each needs a coupled major bump handled individually in Phase 1 (rows 1.7-1.14). All 4 gates pass; `test_upgrade_crypto_mitm.py`, `test_semantic_cache.py`, `test_graph_api.py` pass; `mitmdump --version` sane. |
-| 0.6 | npm packages, `npm update` (respects package.json semver range) | TODO | |
+| 0.6 | npm packages, `npm update` (respects package.json semver range) | DONE | Applied alongside 2.1/2.6 below in the same commit |
 
 ## Phase 1 — Tier 2 Python, narrow blast radius first
 
@@ -70,15 +70,15 @@ status table, not skipped silently.
 
 ## Phase 2 — Tier 2 Frontend, narrow to wide
 
-| # | Item | Current → Latest | Status |
-|---|---|---|---|
-| 2.1 | react-router-dom | 6.30.6 → 7.18.8 | TODO |
-| 2.2 | zustand | 4.5.7 → 5.1.1 | TODO |
-| 2.3 | lucide-react | 0.441.0 → 1.96.0 | TODO |
-| 2.4 | recharts | 2.15.4 → 3.11.3 | TODO |
-| 2.5 | tailwindcss | 3.4.19 → 4.3.5 | TODO |
-| 2.6 | vite / @vitejs/plugin-react | 5.4.21 → 8.4.6 | TODO |
-| 2.7 | react / react-dom | 18.3.1 → 19.3.1 | TODO — last, once everything above is stable |
+| # | Item | Current → Latest | Status | Notes |
+|---|---|---|---|---|
+| 2.1 | react-router-dom | 6.30.6 → 7.18.8 | DONE | accelerated ahead of phase order: resolved a HIGH-severity CVE bundle (open redirect x2, SSR constructor injection, ReDoS). Verified via build + real headless-browser pass (redirect, Link click, dynamic route params). |
+| 2.2 | zustand | 4.5.7 → 5.1.1 | TODO | |
+| 2.3 | lucide-react | 0.441.0 → 1.96.0 | TODO | |
+| 2.4 | recharts | 2.15.4 → 3.11.3 | TODO | |
+| 2.5 | tailwindcss | 3.4.19 → 4.3.5 | TODO | |
+| 2.6 | vite / @vitejs/plugin-react | 5.4.21 → 8.4.6 | DONE | accelerated ahead of phase order: resolved a CRITICAL advisory ("network-exposed dev server RCE") -- real exposure since vite.config.js binds 0.0.0.0. Verified same as 2.1; `npm audit` now 0 vulnerabilities. |
+| 2.7 | react / react-dom | 18.3.1 → 19.3.1 | TODO — last, once everything above is stable | |
 
 ## Phase 3 — Tier 2 Databases (backup-first, highest risk)
 
