@@ -417,7 +417,17 @@ async def _lifespan(application):
         # when run this way, matching every other sibling-module import here
         # (e.g. `import mobile_agent_api`).
         import mdns_advertiser
-        mdns_advertiser.start_mdns_advertising(port=int(os.environ.get("API_PORT", "47291")))
+        # zeroconf.register_service() blocks waiting on its own internal
+        # coroutine scheduling; called directly here it competes with this
+        # same event loop, which is still busy with the synchronous startup
+        # work above (Neo4j backfill etc.) — that raised EventLoopBlocked.
+        # run_in_executor hands the whole blocking call to a worker thread
+        # instead, scheduled now (before yield) so it still only happens once
+        # per process start.
+        asyncio.get_event_loop().run_in_executor(
+            None, mdns_advertiser.start_mdns_advertising,
+            int(os.environ.get("API_PORT", "47291")),
+        )
     except Exception as mdns_err:
         log.warning(f"Could not start mDNS advertising: {mdns_err}")
 
