@@ -76,9 +76,9 @@ status table, not skipped silently.
 | 2.2 | zustand | 4.5.7 → 5.1.1 | DONE | Single call site (`create` in useStore.js). No runtime errors; useStore() executes successfully on every page. |
 | 2.3 | lucide-react | 0.441.0 → 1.96.0 | DONE | v1 dropped brand/logo icons -- build caught a MISSING_EXPORT for `Github` (used in Tools.jsx, Settings.jsx). Migrated to a new `src/components/icons/GithubIcon.jsx` inline SVG (lucide's own documented path for removed brand icons). Build clean, icon renders. |
 | 2.4 | recharts | 2.15.4 → 3.11.3 | DONE | Import surface (AreaChart/BarChart/PieChart/XAxis/YAxis/Tooltip/ResponsiveContainer/Legend) compiles clean against v3. Zero runtime errors on every page using it. Full populated-chart visual check blocked by test-harness limitation (chart data comes via a zustand store a live backend populates; `vite preview` has no backend proxy) -- not a code issue. |
-| 2.5 | tailwindcss | 3.4.19 → 4.3.5 | TODO | |
+| 2.5 | tailwindcss | 3.4.19 → 4.3.5 | DONE | Kept the large existing `tailwind.config.js` theme alive via v4's `@config` directive instead of hand-translating to `@theme` -- lower risk for an unchanged theme. Hit the real v4 breaking change (`@apply` can't target a plain `@layer components` class) on 8 base classes (`btn`, `badge`, `input`, `card`, `status-dot`, `nav-item`, `progress-fill`, `tab`, `toast`); converted each to a v4 `@utility` block. Verified via compiled CSS (custom hex colors present) + a real browser computed-style check on a live button.
 | 2.6 | vite / @vitejs/plugin-react | 5.4.21 → 8.4.6 | DONE | accelerated ahead of phase order: resolved a CRITICAL advisory ("network-exposed dev server RCE") -- real exposure since vite.config.js binds 0.0.0.0. Verified same as 2.1; `npm audit` now 0 vulnerabilities. |
-| 2.7 | react / react-dom | 18.3.1 → 19.3.1 | TODO — last, once everything above is stable | |
+| 2.7 | react / react-dom | 18.3.1 → 19.3.1 | DONE | No legacy patterns to migrate (already `createRoot`, no `.defaultProps`, no prop-types/enzyme; one `forwardRef` usage, still supported in 19). `react-force-graph-2d/3d` declare an open `react: "*"` peer dep. Verified: build clean, zero `pageerror`s across 6 pages in a real headless browser, plus a real click-driven navigation to confirm event handling.
 
 ## Phase 3 — Tier 2 Databases (backup-first, highest risk)
 
