@@ -75,6 +75,7 @@ if ! docker ps --filter name=oneinfinity-mobsf --filter status=running -q | grep
         -p "${MOBSF_PORT}:8000" \
         -e MOBSF_HOME=/home/mobsf/.MobSF \
         -v oneinfinity-mobsf-data:/home/mobsf/.MobSF \
+        --memory 512m --memory-swap 512m \
         --restart unless-stopped \
         opensecurity/mobile-security-framework-mobsf:latest &>/dev/null
     echo -e "  ${GREEN}✓${NC} MobSF started on port ${MOBSF_PORT}"
