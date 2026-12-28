@@ -124,6 +124,10 @@ class JudgeVerdict:
     judged_at: float = field(default_factory=time.time)
     raw_response: str = ""         # raw LLM output for debugging
     judge_error: Optional[str] = None  # set if LLM call failed
+    # Phase 1/2 (non-LLM gates, closing the ARTEX decoy/impact-judge gap):
+    decoy_suspected: bool = False
+    decoy_reason: str = ""
+    impact_verified: str = "not_checked"  # proven | disproven | inconclusive | not_checked
 
     def to_dict(self) -> dict:
         return {
@@ -138,6 +142,9 @@ class JudgeVerdict:
             "model_used":          self.model_used,
             "judged_at":           self.judged_at,
             "judge_error":         self.judge_error,
+            "decoy_suspected":     self.decoy_suspected,
+            "decoy_reason":        self.decoy_reason,
+            "impact_verified":     self.impact_verified,
         }
 
 
@@ -240,12 +247,40 @@ class FindingJudge:
                 finding_id, _url, _target,
             )
 
+        # ── Decoy/honeypot guard (non-LLM, closes ARTEX decoy_evidence.go gap) ──
+        # A finding whose only signal sits on a route that explicitly advertises
+        # itself as a trap, or matches a known deception-platform fingerprint,
+        # must never read as CONFIRMED on that evidence alone.
+        from oneinfinity.findings.decoy_detector import assess_decoy
+        _decoy = assess_decoy(finding)
+        if _decoy.is_suspected and heuristic_confidence >= _CONFIRMED_MIN:
+            heuristic_confidence = _INFERRED_MIN - 0.01  # force below CONFIRMED
+            log.info("FindingJudge: %s decoy-capped — %s", finding_id, _decoy.reason)
+
+        # ── Deterministic impact verification (non-LLM, closes ARTEX ──────────
+        # impact_judges.go gap). A DISPROVEN verdict hard-caps the tier to
+        # CANDIDATE regardless of what the LLM judge concludes — code reading
+        # the actual evidence outranks a model's self-assessment. A PROVEN
+        # verdict is independent corroboration and may lift a heuristic verdict
+        # straight to CONFIRMED even when no LLM provider is available.
+        from oneinfinity.findings.impact_verifier import verify_impact, DISPROVEN as _IV_DISPROVEN, PROVEN as _IV_PROVEN
+        _impact = verify_impact(finding)
+        if _impact.status == _IV_DISPROVEN:
+            log.info("FindingJudge: %s impact-disproven — %s", finding_id, _impact.reason)
+
         # Fast path: skip LLM call for very low-confidence findings
         if heuristic_confidence < _effective_skip:
             log.debug("FindingJudge: skip LLM for %s (confidence=%.2f < %.2f)",
                       finding_id, heuristic_confidence, _effective_skip)
-            return self._heuristic_verdict(finding, TIER_CANDIDATE,
-                                           reason="Heuristic confidence below skip threshold")
+            v = self._heuristic_verdict(finding, TIER_CANDIDATE,
+                                        reason="Heuristic confidence below skip threshold")
+            v.decoy_suspected, v.decoy_reason, v.impact_verified = _decoy.is_suspected, _decoy.reason, _impact.status
+            return v
+
+        if _impact.status == _IV_DISPROVEN:
+            v = self._heuristic_verdict(finding, TIER_CANDIDATE, reason=f"Impact disproven: {_impact.reason}")
+            v.decoy_suspected, v.decoy_reason, v.impact_verified = _decoy.is_suspected, _decoy.reason, _impact.status
+            return v
 
         provider = self._get_provider()
         if provider is None:
@@ -254,7 +289,13 @@ class FindingJudge:
             # Off-scope: if heuristic says CONFIRMED, cap at INFERRED
             if _off_scope and tier == TIER_CONFIRMED:
                 tier = TIER_INFERRED
-            return self._heuristic_verdict(finding, tier)
+            # Deterministic proof can promote an otherwise-sub-threshold
+            # heuristic straight to CONFIRMED when no LLM judge is reachable.
+            if _impact.status == _IV_PROVEN and tier != TIER_CONFIRMED and not _off_scope and not _decoy.is_suspected:
+                tier = TIER_CONFIRMED
+            v = self._heuristic_verdict(finding, tier)
+            v.decoy_suspected, v.decoy_reason, v.impact_verified = _decoy.is_suspected, _decoy.reason, _impact.status
+            return v
 
         prompt = self._build_prompt(finding)
         try:
@@ -279,6 +320,23 @@ class FindingJudge:
                     "FindingJudge: scope-guard downgraded %s CONFIRMED→INFERRED (off-scope host)",
                     finding_id,
                 )
+            # Decoy guard: an LLM CONFIRMED verdict cannot stand on suspected-trap
+            # evidence alone (mirrors ARTEX's decoy_evidence.go goal-closing refusal).
+            if _decoy.is_suspected and verdict.tier == TIER_CONFIRMED:
+                verdict.tier = TIER_INFERRED
+                verdict.confirmed = False
+                verdict.fp_reasoning = f"[decoy-guard] {_decoy.reason}{_decoy.advice}"
+                log.info("FindingJudge: decoy-guard downgraded %s CONFIRMED→INFERRED", finding_id)
+            # Impact guard: deterministic evidence disproving the claimed effect
+            # outranks the LLM's own assessment — code over self-assertion.
+            if _impact.status == _IV_DISPROVEN and verdict.tier == TIER_CONFIRMED:
+                verdict.tier = TIER_CANDIDATE
+                verdict.confirmed = False
+                verdict.fp_reasoning = f"[impact-guard] {_impact.reason}"
+                log.info("FindingJudge: impact-guard downgraded %s CONFIRMED→CANDIDATE", finding_id)
+            verdict.decoy_suspected = _decoy.is_suspected
+            verdict.decoy_reason = _decoy.reason
+            verdict.impact_verified = _impact.status
             log.info(
                 "FindingJudge: %s → %s (fp_risk=%s, confidence=%.2f) [model=%s]",
                 finding_id, verdict.tier, verdict.fp_risk, verdict.confidence, provider.name,
@@ -293,6 +351,7 @@ class FindingJudge:
                 reason=f"LLM judge failed: {exc}",
             )
             v.judge_error = str(exc)
+            v.decoy_suspected, v.decoy_reason, v.impact_verified = _decoy.is_suspected, _decoy.reason, _impact.status
             return v
 
     def evaluate_and_persist(self, finding: dict) -> JudgeVerdict:

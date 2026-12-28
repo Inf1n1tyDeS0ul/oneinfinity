@@ -246,6 +246,18 @@ class BaseAgent(threading.Thread):
         if self.is_aborted():
             return {}
         result = self.tool_registry.run(tool_name, **kwargs)
+        # Phase 3: feed the coverage ledger — one hook covers every tool this
+        # or any BaseAgent subclass runs (nuclei/dalfox/sqlmap/...), independent
+        # of whether the run found anything.
+        _probed_url = kwargs.get("url") or kwargs.get("target") or ""
+        if _probed_url:
+            try:
+                from oneinfinity.orchestration.event_bus import publish, EventType
+                publish(EventType.SURFACE_TESTED,
+                        {"url": _probed_url, "vuln_class": tool_name, "source": f"agent:{tool_name}"},
+                        source=self.agent_id)
+            except Exception:
+                pass
         return result.data if result.success and result.data else {}
 
     def tool_available(self, tool_name: str) -> bool:

@@ -100,6 +100,13 @@ class EventType(str, Enum):
     # Payload: {target, previous_risk_score, current_risk_score, delta, campaign_id}
     # Emitted when a subsequent scan shows behavioral change vs baseline
 
+    # ── Coverage ledger (Phase 3) ──────────────────────────────────────────
+    SURFACE_TESTED        = "SURFACE_TESTED"
+    # Payload: {url, vuln_class, source, scan_id}
+    # Emitted by ScanAgent.run_tool() and SwarmAgent.report_findings() after a
+    # probe runs against a URL, independent of whether it found anything —
+    # feeds orchestration/coverage_ledger.py's declared-vs-tested tracking.
+
 
 
 class Priority(int, Enum):

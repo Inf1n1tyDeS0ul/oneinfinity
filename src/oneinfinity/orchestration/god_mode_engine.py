@@ -389,13 +389,26 @@ class ConvergenceChecker:
     """
     Fires convergence when:
       - 2 consecutive research iterations each produced 0 new findings, AND
-      - CapabilityMap shows all known vuln classes are covered in current findings.
+      - CapabilityMap shows all known vuln classes are covered in current findings, AND
+      - (Phase 3, optional) the per-scan CoverageLedger reports enough declared
+        surface has actually been tested. This never extends a scan past its
+        hard caps (max_time/max_findings/stop-sentinel in the convergence loop
+        are untouched) — it only makes the heuristic "nothing new, must be
+        done" declaration wait when there is a documented, evidenced coverage
+        gap. Disabled, or with no declared surface recorded yet, this check is
+        a no-op: coverage_ratio() returns 1.0 and behavior is unchanged.
     """
 
-    def __init__(self):
+    # Minimum fraction of declared surface that must show at least one
+    # recorded test before convergence-by-empty-iterations is honored.
+    # Override: ONEINFINITY_COVERAGE_MIN_RATIO. 0 disables the gate entirely.
+    _MIN_COVERAGE_RATIO = float(os.environ.get("ONEINFINITY_COVERAGE_MIN_RATIO", "0.5"))
+
+    def __init__(self, scan_id: str = ""):
         self._last_finding_count: int = 0
         self.research_iters_with_no_new: int = 0
         self._lock = threading.Lock()
+        self._scan_id = scan_id
 
     def record_research_iteration(self, current_finding_count: int) -> None:
         """Call after each research iteration completes."""
@@ -410,12 +423,35 @@ class ConvergenceChecker:
     def is_converged(self, finding_vuln_types: list[str]) -> bool:
         """
         Return True when 2+ consecutive empty research iters AND
-        all known vuln classes appear in finding_vuln_types.
+        all known vuln classes appear in finding_vuln_types AND (Phase 3,
+        opt-in via ONEINFINITY_COVERAGE_MIN_RATIO) the coverage ledger shows
+        enough declared surface was actually tested.
         If CapabilityMap unavailable, skip the coverage check.
         """
         with self._lock:
             if self.research_iters_with_no_new < CONVERGENCE_EMPTY_ITERS_REQUIRED:
                 return False
+
+        # Coverage-ledger gate: only blocks when it has real declared-surface
+        # data AND a nonzero minimum ratio is configured. No-op otherwise —
+        # this can only make the "no new findings" declaration wait, never
+        # override a hard cap in the convergence loop.
+        if self._MIN_COVERAGE_RATIO > 0 and self._scan_id:
+            try:
+                from oneinfinity.orchestration.coverage_ledger import get_ledger
+                ledger = get_ledger(self._scan_id)
+                if ledger.declared_count() > 0:
+                    ratio = ledger.coverage_ratio()
+                    if ratio < self._MIN_COVERAGE_RATIO:
+                        log.debug(
+                            "[GOD MODE] Convergence held back by coverage gate: "
+                            "ratio=%.2f < min=%.2f (declared=%d)",
+                            ratio, self._MIN_COVERAGE_RATIO, ledger.declared_count(),
+                        )
+                        return False
+            except Exception:
+                pass  # ledger unavailable — never block convergence on this
+
         # If no vuln types specified, convergence is just based on empty iters
         if not finding_vuln_types:
             return True
@@ -2675,8 +2711,28 @@ class ReportMission(Mission):
         except Exception as _pm_exc:
             log.debug("[GOD MODE] Report: PersistentMemory save non-fatal: %s", _pm_exc)
 
+        # Phase 3: report the coverage gap honestly instead of silently declaring
+        # done (mirrors ARTEX's "report residual fingerprints and unresolved
+        # uncertainties honestly") — informational only, never blocks finalization.
+        _coverage_summary: dict = {}
+        try:
+            from oneinfinity.orchestration.coverage_ledger import get_ledger, clear_ledger
+            _ledger = get_ledger(session.scan_id)
+            _coverage_summary = _ledger.summary()
+            if _coverage_summary.get("declared_surfaces"):
+                log.info(
+                    "[GOD MODE] Coverage at finalize: %d/%d surfaces tested (%.0f%%)%s",
+                    _coverage_summary["tested_surfaces"], _coverage_summary["declared_surfaces"],
+                    _coverage_summary["coverage_ratio"] * 100,
+                    f" — untested sample: {_coverage_summary['untested_sample'][:5]}"
+                    if _coverage_summary["coverage_ratio"] < 1.0 else "",
+                )
+            clear_ledger(session.scan_id)
+        except Exception as exc:
+            log.debug("[GOD MODE] Report: coverage ledger summary non-fatal: %s", exc)
+
         session.phases_complete.append("report")
-        self._result = {"validated_findings": len(validated)}
+        self._result = {"validated_findings": len(validated), "coverage": _coverage_summary}
 
 
 # ── GodModeConductor ───────────────────────────────────────────────────────────
@@ -2778,6 +2834,30 @@ class GodModeConductor:
                 if any(hint in _event_url.lower() for hint in AIRedTeamMission._AI_PATH_HINTS):
                     log.info("[GOD MODE] AI endpoint detected (%s) → unlocking AIRedTeamMission", _event_url)
                     self._unlock_mission("ai_red_team")
+                # Phase 3: declared-surface side of the coverage ledger.
+                if self._session and _event_url:
+                    try:
+                        from oneinfinity.orchestration.coverage_ledger import get_ledger
+                        get_ledger(self._session.scan_id).record_declared(_event_url)
+                    except Exception:
+                        pass
+
+            def _on_surface_tested(event) -> None:
+                """Phase 3: tested-surface side of the coverage ledger — fed by
+                ScanAgent.run_tool() and SwarmAgent.report_findings()."""
+                if not self._session:
+                    return
+                data = event.data or {}
+                url = data.get("url", "")
+                if not url:
+                    return
+                try:
+                    from oneinfinity.orchestration.coverage_ledger import get_ledger
+                    get_ledger(self._session.scan_id).record_tested(
+                        url, vuln_class=data.get("vuln_class", "generic"), source=data.get("source", ""),
+                    )
+                except Exception:
+                    pass
 
             def _on_credential_acquired(event) -> None:
                 """Phase C: spawn scoped auth-tiered recon + Phase F: feed IDOR engine."""
@@ -2844,11 +2924,13 @@ class GodModeConductor:
             bus.on(EventType.NEW_ENDPOINT, _on_endpoint)
             bus.on(EventType.CREDENTIAL_ACQUIRED, _on_credential_acquired)
             bus.on(EventType.SURFACE_ENRICHED, _on_surface_enriched)
+            bus.on(EventType.SURFACE_TESTED, _on_surface_tested)
             self._bus_handlers = [
                 (EventType.NEW_VULNERABILITY, _on_vuln),
                 (EventType.NEW_ENDPOINT, _on_endpoint),
                 (EventType.CREDENTIAL_ACQUIRED, _on_credential_acquired),
                 (EventType.SURFACE_ENRICHED, _on_surface_enriched),
+                (EventType.SURFACE_TESTED, _on_surface_tested),
             ]
             log.info("[GOD MODE] Event bus subscriptions active (incl. CREDENTIAL_ACQUIRED)")
         except Exception as exc:
@@ -3359,6 +3441,7 @@ class GodModeConductor:
             max_findings=int(max_findings or 0),
         )
         self._session = session
+        self._convergence._scan_id = scan_id  # Phase 3: coverage ledger keyed to this scan
         self._state_file = GodModeStateFile(scan_id)
         self._state_file.write(session)
         # E2: Classify target for strategy selection

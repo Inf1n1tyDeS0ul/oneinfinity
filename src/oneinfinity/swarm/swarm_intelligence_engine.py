@@ -280,6 +280,20 @@ class SwarmAgent(ABC):
             findings = await self.execute_tests(target, hypotheses, context)
             self.findings.extend(findings)
 
+            # Phase 3: feed the coverage ledger — one hook covers all 16 swarm
+            # agent types, independent of whether execute_tests found anything.
+            # Endpoints actually probed = the distinct target_nodes among the
+            # hypotheses this agent executed (not just the ones that produced
+            # a finding).
+            try:
+                from oneinfinity.orchestration.event_bus import publish, EventType
+                for _ep in {h.target_node for h in hypotheses if h.target_node}:
+                    publish(EventType.SURFACE_TESTED,
+                            {"url": _ep, "vuln_class": self.agent_type.value, "source": f"swarm:{self.agent_type.value}"},
+                            source=self.agent_id)
+            except Exception:
+                pass
+
             self.status = AgentStatus.REPORTING
             await self.report_findings(findings)
 
