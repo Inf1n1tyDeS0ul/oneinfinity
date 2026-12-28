@@ -1,6 +1,5 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../tailwind.config.js";
 
 @layer base {
   body {
@@ -10,16 +9,51 @@
   code, pre, .font-mono { font-family: 'JetBrains Mono', monospace; }
 }
 
+@utility btn {
+  @apply inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer select-none whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50;
+}
+
+@utility badge {
+  @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold tracking-wide;
+}
+
+@utility input {
+  @apply w-full bg-bg-secondary border border-bg-border rounded-lg px-3 py-2 text-sm text-slate-200 font-sans placeholder-slate-500 focus:outline-none focus:border-accent-primary/60 focus:ring-1 focus:ring-accent-primary/20 transition-colors duration-150;
+}
+
+@utility card {
+  @apply bg-bg-card border border-bg-border rounded-xl shadow-card;
+}
+
+@utility status-dot {
+  @apply w-2 h-2 rounded-full flex-shrink-0;
+}
+
+@utility nav-item {
+  @apply flex items-center gap-2.5 px-3 py-2 mx-2 rounded-lg text-sm transition-all duration-150 cursor-pointer select-none;
+}
+
+@utility progress-fill {
+  @apply h-full bg-accent-primary rounded-full transition-all duration-500;
+}
+
+@utility tab {
+  @apply px-4 py-2 text-xs font-medium text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-colors duration-150 cursor-pointer select-none -mb-px;
+}
+
+@utility toast {
+  @apply flex items-start gap-2.5 px-4 py-3 rounded-xl border text-sm backdrop-blur-sm;
+  animation: slide-in 0.2s ease-out;
+}
+
 @layer components {
   /* Cards */
-  .card { @apply bg-bg-card border border-bg-border rounded-xl shadow-card; }
   .card-elevated { @apply bg-bg-elevated border border-bg-border rounded-xl shadow-card; }
   .card-header { @apply px-5 py-3.5 border-b border-bg-border flex items-center justify-between; }
   .card-title { @apply text-sm font-semibold text-slate-200 flex items-center gap-2; }
   .card-body { @apply p-5; }
 
   /* Buttons */
-  .btn { @apply inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer select-none whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50; }
   .btn-primary { @apply btn bg-accent-primary/15 border border-accent-primary/40 text-accent-primary hover:bg-accent-primary/25 hover:border-accent-primary/60 active:scale-95; }
   .btn-secondary { @apply btn bg-bg-elevated border border-bg-border text-slate-300 hover:bg-bg-muted hover:border-slate-500 active:scale-95; }
   .btn-danger { @apply btn bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 hover:border-red-400/50 active:scale-95; }
@@ -30,7 +64,6 @@
   .btn-sm { @apply px-2 py-1 text-[10px]; }
 
   /* Badges */
-  .badge { @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold tracking-wide; }
   .badge-critical { @apply badge bg-red-500/15 text-red-400 border border-red-500/25; }
   .badge-high     { @apply badge bg-orange-500/15 text-orange-400 border border-orange-500/25; }
   .badge-medium   { @apply badge bg-yellow-500/15 text-yellow-400 border border-yellow-500/25; }
@@ -43,7 +76,6 @@
   .badge-pending  { @apply badge bg-yellow-500/15 text-yellow-400 border border-yellow-500/25; }
 
   /* Inputs */
-  .input { @apply w-full bg-bg-secondary border border-bg-border rounded-lg px-3 py-2 text-sm text-slate-200 font-sans placeholder-slate-500 focus:outline-none focus:border-accent-primary/60 focus:ring-1 focus:ring-accent-primary/20 transition-colors duration-150; }
   .input-sm { @apply input py-1.5 text-xs; }
   .select { @apply input cursor-pointer; }
   .textarea { @apply input resize-none font-mono text-xs; }
@@ -64,7 +96,6 @@
   .glow-orange { box-shadow: 0 0 24px rgba(249,115,22,0.12); }
 
   /* Status dots */
-  .status-dot { @apply w-2 h-2 rounded-full flex-shrink-0; }
   .status-dot-online  { @apply status-dot bg-emerald-400; box-shadow: 0 0 6px rgba(16,185,129,0.8); }
   .status-dot-warn    { @apply status-dot bg-yellow-400; box-shadow: 0 0 6px rgba(234,179,8,0.8); }
   .status-dot-error   { @apply status-dot bg-red-400; box-shadow: 0 0 6px rgba(239,68,68,0.8); }
@@ -79,7 +110,6 @@
   .data-table tbody tr { @apply transition-colors duration-100 hover:bg-white/[0.02]; }
 
   /* Nav items */
-  .nav-item { @apply flex items-center gap-2.5 px-3 py-2 mx-2 rounded-lg text-sm transition-all duration-150 cursor-pointer select-none; }
   .nav-item-inactive { @apply nav-item text-slate-400 hover:text-slate-200 hover:bg-white/5; }
   .nav-item-active { @apply nav-item text-accent-primary bg-accent-primary/10 border border-accent-primary/20 font-medium; }
   .nav-group-label { @apply px-5 pt-4 pb-1.5 text-[10px] font-semibold text-slate-600 uppercase tracking-widest; }
@@ -100,12 +130,10 @@
 
   /* Tabs */
   .tab-bar { @apply flex gap-1 border-b border-bg-border; }
-  .tab { @apply px-4 py-2 text-xs font-medium text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-colors duration-150 cursor-pointer select-none -mb-px; }
   .tab-active { @apply tab text-accent-primary border-accent-primary; }
 
   /* Progress */
   .progress-bar { @apply h-1 bg-bg-muted rounded-full overflow-hidden; }
-  .progress-fill { @apply h-full bg-accent-primary rounded-full transition-all duration-500; }
   .progress-fill-success { @apply progress-fill bg-accent-success; }
   .progress-fill-warn    { @apply progress-fill bg-accent-warn; }
   .progress-fill-danger  { @apply progress-fill bg-accent-danger; }
@@ -134,7 +162,6 @@
   }
 
   /* Toast */
-  .toast { @apply flex items-start gap-2.5 px-4 py-3 rounded-xl border text-sm backdrop-blur-sm; animation: slide-in 0.2s ease-out; }
   .toast-error   { @apply toast bg-red-950/90 border-red-600/40 text-red-200; }
   .toast-success { @apply toast bg-emerald-950/90 border-emerald-600/40 text-emerald-200; }
   .toast-info    { @apply toast bg-bg-elevated/90 border-bg-border text-slate-200; }
