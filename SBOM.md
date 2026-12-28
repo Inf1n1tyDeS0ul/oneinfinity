@@ -343,7 +343,7 @@ Regenerated after every completed item in `UPGRADE_AND_SBOM_PLAN.md`; this snaps
 | nltk | 3.10.4 |
 | ntlm-auth | 1.5.0 |
 | num2words | 0.5.14 |
-| numpy | 1.26.4 |
+| numpy | 2.5.5 |
 | nvdlib | 0.8.3 |
 | nvidia-cublas | 13.1.1.3 |
 | nvidia-cuda-cupti | 13.0.85 |
