@@ -445,9 +445,16 @@ def _trigger_lateral_cve_chain(finding: dict) -> None:
 def _generate_nuclei_template(finding: dict) -> None:
     """Save a Nuclei YAML template for a confirmed high-confidence finding."""
     try:
+        from pathlib import Path as _Path
         from oneinfinity.attack.nuclei_template_generator import get_generator
         path = get_generator().save(finding)
-        finding.setdefault("metadata", {})["template_path"] = path
+        # Expose only the <vuln_type>/<id>.yaml suffix in finding metadata — the
+        # absolute path discloses the server's home directory/username and is
+        # never meaningful to an API/UI consumer, only to the local nuclei
+        # invocation that already knows its own template root.
+        _p = _Path(path)
+        relative_template_path = f"{_p.parent.name}/{_p.name}"
+        finding.setdefault("metadata", {})["template_path"] = relative_template_path
         log.info("[confirmed_pipeline] Nuclei template: %s", path)
     except Exception as exc:
         log.warning("[confirmed_pipeline] Nuclei template generation failed: %s", exc)
