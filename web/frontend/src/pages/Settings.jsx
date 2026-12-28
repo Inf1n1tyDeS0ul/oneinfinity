@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
-import { Save, Eye, EyeOff, Key, CheckCircle, AlertTriangle, Trash2, Plus, Github } from 'lucide-react'
+import { Save, Eye, EyeOff, Key, CheckCircle, AlertTriangle, Trash2, Plus } from 'lucide-react'
+import GithubIcon from '../components/icons/GithubIcon'
 import { endpoints } from '../utils/api'
 import clsx from 'clsx'
 
@@ -146,7 +147,7 @@ export default function Settings() {
       <div className="bg-slate-800 rounded-lg p-6 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Github className="w-5 h-5 text-slate-400" />
+            <GithubIcon className="w-5 h-5 text-slate-400" />
             <h2 className="text-lg font-semibold">GitHub Tokens</h2>
           </div>
           {savedTokens.length > 0 && (

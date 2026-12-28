@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
-import { Wrench, CheckCircle2, XCircle, RefreshCw, AlertTriangle, Activity, Clock, TrendingUp, Zap, Shield, Key, Database, Server, Github, ExternalLink, Star } from 'lucide-react'
+import { Wrench, CheckCircle2, XCircle, RefreshCw, AlertTriangle, Activity, Clock, TrendingUp, Zap, Shield, Key, Database, Server, ExternalLink, Star } from 'lucide-react'
+import GithubIcon from '../components/icons/GithubIcon'
 import { endpoints } from '../utils/api'
 import { useStore } from '../store/useStore'
 import clsx from 'clsx'
@@ -166,7 +167,7 @@ export default function Tools() {
                   )}>
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
-                        <Github className="w-4 h-4 text-slate-400" />
+                        <GithubIcon className="w-4 h-4 text-slate-400" />
                         <span className="font-semibold text-sm">GitHub API</span>
                       </div>
                       {health.services.github.status === 'healthy' ? (
