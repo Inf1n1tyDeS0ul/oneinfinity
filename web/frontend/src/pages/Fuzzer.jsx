@@ -16,6 +16,12 @@ export default function Fuzzer() {
   const [sortConfig, setSortConfig] = useState({ key: 'payload', direction: 'asc' })
 
   useEffect(() => {
+    if (!id) {
+      // Reached via the sidebar's bare /fuzzer link — no request selected yet.
+      // Nothing to fetch; the empty-state message below guides the user to Traffic.
+      setRequest(null)
+      return
+    }
     const fetchRequest = async () => {
       try {
         const res = await endpoints.getTrafficReq(id)
@@ -129,7 +135,11 @@ export default function Fuzzer() {
               {results.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="p-8 text-center text-slate-500 italic">
-                    {fuzzing ? 'Fuzzing in progress...' : 'Select a parameter and start fuzzing to see results.'}
+                    {fuzzing
+                      ? 'Fuzzing in progress...'
+                      : !id
+                        ? 'No request selected. Open a captured request from Traffic to start fuzzing.'
+                        : 'Select a parameter and start fuzzing to see results.'}
                   </td>
                 </tr>
               ) : (

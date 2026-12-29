@@ -122,6 +122,7 @@ export default function App() {
           <Route path="/attack-chains"      element={<AttackChainsPage />} />
           <Route path="/system"             element={<SystemControl />} />
           <Route path="/traffic"            element={<TrafficExplorer />} />
+          <Route path="/fuzzer"             element={<Fuzzer />} />
           <Route path="/fuzzer/:id"         element={<Fuzzer />} />
           <Route path="/chains/:scanId"     element={<ExploitChainViewer />} />
           <Route path="/chains"             element={<ExploitChainViewer />} />

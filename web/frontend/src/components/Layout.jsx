@@ -63,7 +63,7 @@ const NAV_GROUPS = [
       { path: '/idor',   label: 'IDOR Testing',         icon: Users },
       { path: '/cicd',   label: 'CI/CD Security',       icon: GitBranch },
       { path: '/web3',   label: 'Web3 Security',        icon: Network },
-      { path: '/fuzzer/default', label: 'Fuzzer',       icon: FlaskConical },
+      { path: '/fuzzer',         label: 'Fuzzer',       icon: FlaskConical },
     ],
   },
   {
