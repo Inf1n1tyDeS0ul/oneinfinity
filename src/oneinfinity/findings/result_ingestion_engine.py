@@ -511,6 +511,25 @@ def _parse_generic(raw: dict, scan_id: str, source: str) -> Optional[NormalizedF
         conf = float(raw.get('confidence', 0.7))
         if 'potential' in raw_vt.lower() or 'tentative' in raw_vt.lower():
             conf = min(conf, 0.65)  # below _INFERRED_MIN; forces sync-validation path
+        # Unwrap pre-nested "raw": the god-mode pipeline re-ingests already-stored
+        # findings at later stages (e.g. the "god-mode-aggregated" consolidation
+        # pass fetches findings via get_findings() — each already shaped like a
+        # prior NormalizedFinding.to_dict(), carrying its own "raw" pointing at
+        # the true original source dict — then re-ingests the whole fetched dict).
+        # Storing that fetched dict as-is under raw= would nest one more "raw"
+        # layer every time a finding bounces through a later stage
+        # (god-mode-full-scan -> god-mode-aggregated -> god-mode-advanced-mission
+        # each adding a layer), producing data.raw.raw.raw chains that defeat
+        # single-level JSON path queries. Unwrap to the true original instead —
+        # every outer to_dict() field (title/url/tool/severity/...) is already
+        # re-extracted into this new row's own top-level columns above, so
+        # nothing is lost by storing only the innermost original.
+        _raw_to_store = raw
+        _unwrap_depth = 0
+        while isinstance(_raw_to_store, dict) and isinstance(_raw_to_store.get("raw"), dict) and _unwrap_depth < 5:
+            _raw_to_store = _raw_to_store["raw"]
+            _unwrap_depth += 1
+
         return NormalizedFinding(
             scan_id=scan_id,
             target=str(target),
@@ -523,7 +542,7 @@ def _parse_generic(raw: dict, scan_id: str, source: str) -> Optional[NormalizedF
             tool=source,
             confidence=conf,
             cvss=cvss,
-            raw=raw,
+            raw=_raw_to_store,
         )
     except Exception as exc:
         log.error("_parse_generic failed (source=%s): %s | raw=%s", source, exc, raw)
@@ -990,6 +1009,16 @@ class ResultIngestionEngine:
 
     def persist_finding(self, finding: dict) -> None:
         """Persist an already-normalised finding dict to the findings table."""
+        # Same unwrap as _parse_generic: `finding` may itself already be a
+        # previously-stored finding's to_dict() output (callers sometimes
+        # re-persist a fetched row), which carries its own "raw" pointing at
+        # the true original source. Storing it as raw=finding would nest one
+        # more "raw" layer each time. See _parse_generic for full rationale.
+        _raw_to_store = finding
+        _unwrap_depth = 0
+        while isinstance(_raw_to_store, dict) and isinstance(_raw_to_store.get("raw"), dict) and _unwrap_depth < 5:
+            _raw_to_store = _raw_to_store["raw"]
+            _unwrap_depth += 1
         nf = NormalizedFinding(
             finding_id  = finding.get("finding_id") or finding.get("id") or str(uuid.uuid4())[:12],
             scan_id     = finding.get("scan_id", ""),
@@ -1005,7 +1034,7 @@ class ResultIngestionEngine:
             cvss        = float(finding.get("cvss", 0.0)),
             status      = finding.get("status", "new"),
             created_at  = finding.get("created_at", datetime.utcnow().isoformat()),
-            raw         = finding,
+            raw         = _raw_to_store,
         )
         self._store_finding(nf)
         self._broadcast(nf)

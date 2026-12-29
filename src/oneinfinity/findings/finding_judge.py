@@ -279,10 +279,15 @@ class FindingJudge:
         # confidence with zero concrete proof. The judge must never rate these
         # CONFIRMED/INFERRED on narrative alone — the underlying atomic findings
         # already carry whatever tier they individually earned.
+        from urllib.parse import urlparse as _up_chain_meta
+        # "://" and similar placeholders are non-empty strings but parse to an
+        # empty netloc — use the same real-url check as _validate_generic's
+        # passthrough guard rather than bare truthiness.
+        _has_real_url = bool(_url) and bool(_up_chain_meta(_url).netloc)
         _vuln_type_raw = str(finding.get("vuln_type", "") or "")
         _is_chain_meta = (
             (finding.get("vuln_class") == "exploit_chain" or _vuln_type_raw.startswith("exploit_chain:"))
-            and not _url and not finding.get("request") and not finding.get("response_diff")
+            and not _has_real_url and not finding.get("request") and not finding.get("response_diff")
         )
         if _is_chain_meta:
             log.debug("FindingJudge: %s is an evidence-free exploit-chain meta-finding — capping to CANDIDATE", finding_id)
