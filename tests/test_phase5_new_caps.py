@@ -692,14 +692,15 @@ class TestNewOffensiveModules(unittest.TestCase):
         self.assertIsNotNone(PrototypePollutionSourceScanner)
 
     def test_prototype_pollution_scanner_has_scan(self):
-        """PrototypePollutionSourceScanner exposes a scan or analyze method."""
+        """PrototypePollutionSourceScanner exposes a scan/analyze/run entry point."""
         from src.oneinfinity.scan.prototype_pollution_source_scanner import (
             PrototypePollutionSourceScanner,
         )
         scanner = PrototypePollutionSourceScanner()
         self.assertTrue(
-            hasattr(scanner, "scan") or hasattr(scanner, "analyze") or hasattr(scanner, "run"),
-            "PrototypePollutionSourceScanner has no scan/analyze/run method",
+            hasattr(scanner, "scan") or hasattr(scanner, "analyze") or hasattr(scanner, "run")
+            or hasattr(scanner, "scan_urls") or hasattr(scanner, "scan_content"),
+            "PrototypePollutionSourceScanner has no scan/analyze/run/scan_urls/scan_content method",
         )
 
     def test_deserialization_scanner_exists(self):

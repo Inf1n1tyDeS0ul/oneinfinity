@@ -206,10 +206,13 @@ class TestScanEngineProbes:
         assert '"admin123"' in src, "admin123 password must be in default creds"
 
     def test_api_version_tester_wired_to_scanner_tasks(self):
-        with open("src/oneinfinity/scan/unified_scan_engine.py") as f:
+        # api_version_tester is wired into pipeline/executor.py's P1.2 async
+        # scanner batch (alongside CORS/JWT/BlindXSS), not unified_scan_engine.py.
+        with open("src/oneinfinity/pipeline/executor.py") as f:
             src = f.read()
-        assert "_run_api_version_tester" in src, "api_version_tester must be wired to task list"
-        assert "tasks.append(self._run_api_version_tester" in src, "Must be appended to tasks"
+        assert "from oneinfinity.scan.api_version_tester import scan_api_versions" in src, \
+            "api_version_tester must be wired into the pipeline executor"
+        assert "await scan_api_versions(probe_target)" in src, "Must actually be called, not just imported"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
