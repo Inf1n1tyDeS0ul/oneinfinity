@@ -730,10 +730,11 @@ ssh -i ~/.ssh/oneinfinity_sync ubuntu@172.31.2.127 \
 cd /Users/devendra.yadav/oneinfinity && git pull origin main --rebase
 
 # 5. If web/backend/main.py changed — restart backend on EC2
+# EC2 runs the backend under systemd (oneinfinity-backend.service, Restart=always).
+# Never pkill + nohup it manually — that races the service's own auto-restart and
+# leaves an orphaned duplicate process bound to nothing. Always go through systemctl.
 ssh -i ~/.ssh/oneinfinity_sync ubuntu@172.31.2.127 \
-  "pkill -f 'python.*main.py'; sleep 3;
-   cd /home/ubuntu/oneinfinity;
-   nohup venv/bin/python -B web/backend/main.py >> logs/backend.log 2>&1 &
+  "sudo systemctl restart oneinfinity-backend &&
    sleep 8 && curl -sf http://localhost:3000/health > /dev/null && echo 'backend: UP'"
 ```
 
@@ -905,11 +906,13 @@ print('Gate 3: OK')
 Confirms the FastAPI process is alive and the event loop is healthy after your change.
 Restart the backend first if you changed `web/backend/main.py`:
 
+EC2 runs the backend under systemd (`oneinfinity-backend.service`, `Restart=always`).
+Never `pkill` + `nohup` it manually — that races the service's own auto-restart and
+leaves an orphaned duplicate process bound to nothing while systemd's instance holds
+the port. Always go through `systemctl`:
+
 ```bash
-pkill -f 'python.*main.py'
-sleep 3
-cd /home/ubuntu/oneinfinity
-nohup venv/bin/python -B web/backend/main.py >> logs/backend.log 2>&1 &
+sudo systemctl restart oneinfinity-backend
 sleep 8
 curl -s -o /dev/null -w "HTTP %{http_code}" http://localhost:3000/health
 ```
