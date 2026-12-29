@@ -4,7 +4,7 @@ import {
   RefreshCw, Terminal,
   CheckCircle2, StopCircle,
   Activity, Flame,
-  Zap, X, Radar, Menu, Shield, AlertTriangle
+  Zap, X, Radar, Menu, Shield, ShieldAlert, AlertTriangle
 } from 'lucide-react'
 import { endpoints } from '../utils/api'
 import { useStore } from '../store/useStore'
@@ -52,7 +52,13 @@ export default function GodMode() {
 
   // Layout state
   const [showLogs, setShowLogs] = useState(false)
-  const [showSidebar, setShowSidebar] = useState(true)
+  const [showSidebar, setShowSidebar] = useState(() => window.innerWidth >= 1024)
+
+  useEffect(() => {
+    const handleResize = () => setShowSidebar(window.innerWidth >= 1024)
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
 
   // Launch form state
   const [target, setTarget]       = useState('')
@@ -543,19 +549,22 @@ export default function GodMode() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-64px)] -m-6 overflow-hidden bg-bg-primary relative">
+    <div className="flex h-[calc(100%+2.5rem)] -m-5 overflow-hidden bg-bg-primary relative">
       {/* Sidebar Toggle for Mobile */}
-      <button 
-        onClick={() => setShowSidebar(!showSidebar)}
-        className="lg:hidden absolute top-4 left-4 z-[60] p-2 bg-bg-card border border-bg-border rounded-lg text-accent-primary"
-      >
-        <Menu size={20} />
-      </button>
+      {!showSidebar && (
+        <button 
+          onClick={() => setShowSidebar(true)}
+          className="lg:hidden absolute top-3 left-3 z-[60] p-2 bg-bg-card border border-bg-border rounded-lg text-accent-primary shadow-lg"
+          title="Open Mission Control"
+        >
+          <Menu size={18} />
+        </button>
+      )}
 
       {/* Aegis Sidebar: LaunchPad */}
       <div className={clsx(
-        "absolute lg:relative inset-y-0 left-0 z-50 transition-all duration-300 transform",
-        showSidebar ? "translate-x-0 w-80" : "-translate-x-full lg:translate-x-0 lg:w-0 overflow-hidden"
+        "absolute lg:relative inset-y-0 left-0 z-50 w-80 max-w-[85vw] transition-transform duration-200 ease-out transform shrink-0",
+        showSidebar ? "translate-x-0" : "-translate-x-full lg:translate-x-0 lg:w-0 overflow-hidden pointer-events-none lg:pointer-events-auto"
       )}>
         <LaunchPad 
           target={target} setTarget={setTarget}
@@ -616,14 +625,14 @@ export default function GodMode() {
         </div>
 
         {/* Central Body */}
-        <div className="flex-1 flex flex-col gap-6 p-4 lg:p-6 pt-2 overflow-y-auto scrollbar-thin scrollbar-thumb-bg-border">
+        <div className="flex-1 flex flex-col gap-5 p-4 lg:p-6 pt-3 overflow-y-auto scrollbar-thin scrollbar-thumb-bg-border min-w-0">
           
           {/* Mission Pipeline Section */}
           <div className={clsx(
-            "transition-all duration-700 delay-100",
+            "shrink-0 transition-all duration-700 delay-100",
             session ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
           )}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 px-2 gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 px-1 gap-3">
               <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-slate-500">Mission Pipeline</h3>
               {(isRunning || stopConfirming) && (
                 <div className="flex items-center gap-4 flex-wrap">
@@ -665,11 +674,11 @@ export default function GodMode() {
           </div>
 
           {/* Intelligence & Results Grid */}
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 flex-1 min-h-[500px]">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 shrink-0 min-w-0">
              
              {/* Insight Feed */}
              <div className={clsx(
-               "flex flex-col gap-4 transition-all duration-700 delay-200 order-2 xl:order-1",
+               "flex flex-col gap-4 min-w-0 transition-all duration-700 delay-200 order-2 xl:order-1",
                session ? "opacity-100 translate-x-0" : "opacity-0 -translate-x-4"
              )}>
                 <InsightFeed insights={session?.insights || []} />
@@ -677,17 +686,17 @@ export default function GodMode() {
 
              {/* Live Telemetry / Session Info */}
              <div className={clsx(
-               "flex flex-col gap-4 transition-all duration-700 delay-300 order-1 xl:order-2",
+               "flex flex-col gap-4 min-w-0 transition-all duration-700 delay-300 order-1 xl:order-2",
                session ? "opacity-100 translate-x-0" : "opacity-0 translate-x-4"
              )}>
-                <div className="flex items-center justify-between px-2">
-                  <div className="flex items-center gap-2 text-accent-purple">
-                    <Activity size={18} />
-                    <h3 className="text-sm font-bold uppercase tracking-[0.2em]">Live Telemetry</h3>
+                <div className="flex items-center justify-between px-1 gap-2">
+                  <div className="flex items-center gap-2 text-accent-purple min-w-0">
+                    <Activity size={18} className="shrink-0" />
+                    <h3 className="text-sm font-bold uppercase tracking-[0.2em] truncate">Live Telemetry</h3>
                   </div>
                   <button 
                     onClick={() => setShowLogs(!showLogs)}
-                    className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-500 hover:text-accent-primary transition-colors"
+                    className="btn-ghost btn-sm shrink-0 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-accent-primary"
                   >
                     <Terminal size={12} />
                     {showLogs ? 'Hide Logs' : 'Show Logs'}
@@ -818,11 +827,11 @@ export default function GodMode() {
                                      {session.finding_count || 0} finding{session.finding_count !== 1 ? 's' : ''} collected
                                      {session.phases_complete?.length > 0 && ` · ${session.phases_complete.length} phase${session.phases_complete.length !== 1 ? 's' : ''} complete`}
                                    </p>
-                                   <div className="flex gap-2">
+                                   <div className="flex flex-wrap gap-2">
                                      {isSuccess && (
-                                       <button onClick={() => navigate(`/chains/${session.scan_id}`)} className="btn-primary flex-1 text-[10px] py-2">Exploit Chains</button>
+                                       <button onClick={() => navigate(`/chains/${session.scan_id}`)} className="btn-primary flex-1 justify-center text-xs py-2">Exploit Chains</button>
                                      )}
-                                     <button onClick={() => navigate('/results')} className={clsx("flex-1 text-[10px] py-2", isSuccess ? "btn-secondary" : "btn-primary")}>
+                                     <button onClick={() => navigate('/results')} className={clsx("flex-1 justify-center text-xs py-2", isSuccess ? "btn-secondary" : "btn-primary")}>
                                        {isUserStop ? 'View Partial Findings' : 'View Findings'}
                                      </button>
                                    </div>
@@ -933,10 +942,10 @@ export default function GodMode() {
           {/* Exploit Chain Graph — appears once a session is selected */}
           {session && (
             <div className={clsx(
-              "transition-all duration-700 delay-200",
+              "shrink-0 min-w-0 transition-all duration-700 delay-200",
               session ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
             )}>
-              <div className="bg-bg-secondary/20 backdrop-blur-sm border border-bg-border rounded-2xl p-4">
+              <div className="bg-bg-secondary/20 backdrop-blur-sm border border-bg-border rounded-2xl p-4 overflow-hidden">
                 <VulnChainGraph scanId={selectedSessionId} height={320} />
               </div>
             </div>
@@ -946,8 +955,8 @@ export default function GodMode() {
 
         {/* Live Logs Slide-out Overlay */}
         <div className={clsx(
-          "absolute inset-y-0 right-0 w-[450px] bg-bg-card/95 backdrop-blur-2xl border-l border-bg-border shadow-2xl transition-all duration-500 ease-in-out z-50 transform",
-          showLogs ? "translate-x-0" : "translate-x-full"
+          "absolute inset-y-0 right-0 w-full sm:w-[450px] max-w-full bg-bg-card/95 backdrop-blur-2xl border-l border-bg-border shadow-2xl transition-all duration-500 ease-in-out z-50 transform",
+          showLogs ? "translate-x-0 pointer-events-auto" : "translate-x-full pointer-events-none"
         )}>
            <div className="flex flex-col h-full">
               <div className="p-4 border-b border-bg-border flex items-center justify-between bg-bg-secondary/50">
@@ -998,10 +1007,11 @@ export default function GodMode() {
         {!showLogs && session && (
           <button 
             onClick={() => setShowLogs(true)}
-            className="absolute bottom-6 right-6 w-12 h-12 rounded-full bg-bg-card border border-bg-border shadow-glow-cyan/10 flex items-center justify-center text-accent-primary hover:scale-110 active:scale-95 transition-all z-40 group"
+            className="absolute bottom-5 right-5 w-11 h-11 rounded-full bg-bg-card border border-bg-border shadow-glow-cyan/20 flex items-center justify-center text-accent-primary hover:scale-110 active:scale-95 transition-all z-30 group cursor-pointer"
+            title="Open Execution Logs"
           >
-            <Terminal size={20} className="group-hover:animate-pulse" />
-            <div className="absolute -top-1 -right-1 w-3 h-3 bg-accent-primary rounded-full animate-ping opacity-75" />
+            <Terminal size={18} className="group-hover:animate-pulse" />
+            <div className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-accent-primary rounded-full animate-ping opacity-75" />
           </button>
         )}
 

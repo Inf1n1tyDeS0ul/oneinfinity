@@ -49,11 +49,11 @@ function MissionCard({ name, status, isTerminal }) {
   const label = MISSION_LABELS[name] || name.replace(/_/g, ' ')
   return (
     <div className={clsx(
-      'flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all duration-300',
+      'flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all duration-300 min-w-0',
       cfg.bg
     )}>
-      <Icon size={12} className={cfg.color} />
-      <span className={clsx('truncate max-w-[90px]',
+      <Icon size={12} className={clsx(cfg.color, 'shrink-0')} />
+      <span className={clsx('truncate',
         displayStatus === 'running' ? 'text-accent-primary' :
         displayStatus === 'done'    ? 'text-accent-success' :
         displayStatus === 'stopped' ? 'text-yellow-400' :
@@ -83,7 +83,7 @@ export default function MissionPipeline({ missions = {}, phases_complete = [], r
   return (
     <div className="flex flex-col gap-4 p-4">
       {/* Summary bar */}
-      <div className="flex items-center gap-4 text-[10px] font-bold uppercase tracking-widest text-slate-500 px-1">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500 px-1">
         <span className="text-accent-success">{doneCount} done</span>
         {runningCount > 0 && <span className="text-accent-primary">{runningCount} running</span>}
         {stoppedCount > 0 && <span className="text-yellow-400">{stoppedCount} stopped</span>}
@@ -124,7 +124,7 @@ export default function MissionPipeline({ missions = {}, phases_complete = [], r
       {totalCount === 0 ? (
         <div className="text-slate-600 text-xs italic px-1">Awaiting mission initialization...</div>
       ) : (
-        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2">
           {missionEntries.map(([name, status]) => (
             <MissionCard key={name} name={name} status={status} isTerminal={isTerminal} />
           ))}

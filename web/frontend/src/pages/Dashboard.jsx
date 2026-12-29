@@ -221,11 +221,11 @@ export default function Dashboard() {
               Scan Activity (7 days)
             </div>
           </div>
-          <div className="p-3 h-44">
+          <div className="p-4 h-52 min-w-0">
             <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100}>
               <AreaChart 
                 data={stats?.scan_activity && stats.scan_activity.length > 0 ? stats.scan_activity : EMPTY_SCAN_ACTIVITY}
-                margin={{ top: 5, right: 5, left: -20, bottom: 0 }}
+                margin={{ top: 8, right: 16, left: -16, bottom: 4 }}
               >
                 <defs>
                   <linearGradient id="colorScans" x1="0" y1="0" x2="0" y2="1">
@@ -255,10 +255,10 @@ export default function Dashboard() {
               Severity Distribution
             </div>
           </div>
-          <div className="p-3 h-44 flex items-center justify-center">
+          <div className="p-4 h-52 min-w-0 flex items-center justify-center">
             <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100}>
               <PieChart>
-                <Pie data={displayPieData} cx="50%" cy="50%" innerRadius={45} outerRadius={65}
+                <Pie data={displayPieData} cx="50%" cy="46%" innerRadius={42} outerRadius={62}
                      dataKey="value" paddingAngle={3}>
                   {displayPieData.map(entry => (
                     <Cell key={entry.name} fill={SEV_COLORS[entry.name] || '#6b7280'} />
@@ -477,7 +477,7 @@ export default function Dashboard() {
                 </select>
               </div>
 
-              <button type="submit" className="btn-primary flex items-center gap-1.5" disabled={formLoading}>
+              <button type="submit" className="btn-primary h-[38px] px-4 flex items-center gap-1.5" disabled={formLoading}>
                 {formLoading ? (
                   <>
                     {formData.type === 'mobile' && uploadProgress > 0 && uploadProgress < 100
@@ -499,48 +499,49 @@ export default function Dashboard() {
         )}
 
         {/* Targets table */}
-        <table className="w-full text-xs">
+        <div className="overflow-x-auto">
+        <table className="data-table">
           <thead>
-            <tr className="border-b border-bg-border text-slate-500 text-left">
-              <th className="px-3 py-2 font-medium">Target</th>
-              <th className="px-3 py-2 font-medium">Type</th>
-              <th className="px-3 py-2 font-medium">Platform</th>
-              <th className="px-3 py-2 font-medium">Status</th>
-              <th className="px-3 py-2 font-medium">Last Scan</th>
-              <th className="px-3 py-2 font-medium">Vulns</th>
-              <th className="px-3 py-2 font-medium">Actions</th>
+            <tr>
+              <th>Target</th>
+              <th>Type</th>
+              <th>Platform</th>
+              <th>Status</th>
+              <th>Last Scan</th>
+              <th>Vulns</th>
+              <th>Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-bg-border">
+          <tbody>
             {targets.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-3 py-6 text-center text-slate-500">
+                <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
                   No targets yet. Add one above.
                 </td>
               </tr>
             )}
             {targets.map(t => (
-              <tr key={t.id} className="hover:bg-white/3 transition-colors">
-                <td className="px-3 py-2.5">
+              <tr key={t.id}>
+                <td>
                   <div className="text-slate-200 font-medium">{t.domain || t.target_value}</div>
                   {t.name && t.name !== (t.domain || t.target_value) && (
                     <div className="text-[11px] text-slate-500">{t.name}</div>
                   )}
                 </td>
-                <td className="px-3 py-2.5">
+                <td>
                   {(() => {
                     const ttype = t.target_type || t.type || 'web'
                     const Icon = TYPE_ICONS[ttype] || Globe
                     return (
-                      <span className="flex items-center gap-1 text-slate-400 capitalize">
-                        <Icon size={11} />
+                      <span className="flex items-center gap-1.5 text-slate-400 capitalize text-xs">
+                        <Icon size={12} />
                         {ttype}
                       </span>
                     )
                   })()}
                 </td>
-                <td className="px-3 py-2.5 text-slate-400 capitalize">{t.platform || '—'}</td>
-                <td className="px-3 py-2.5">
+                <td className="text-slate-400 capitalize text-xs">{t.platform || '—'}</td>
+                <td>
                   <span className={clsx(
                     'badge',
                     t.status === 'active' ? 'badge-running' :
@@ -550,31 +551,31 @@ export default function Dashboard() {
                     {t.status || 'active'}
                   </span>
                 </td>
-                <td className="px-3 py-2.5 text-slate-500">{relativeTime(t.last_scan_time || t.last_scan)}</td>
-                <td className="px-3 py-2.5 text-slate-400">{t.vuln_count ?? 0}</td>
-                <td className="px-3 py-2.5">
+                <td className="text-slate-500 text-xs">{relativeTime(t.last_scan_time || t.last_scan)}</td>
+                <td className="text-slate-300 text-xs tabular-nums">{t.vuln_count ?? 0}</td>
+                <td>
                   <div className="flex items-center gap-1.5">
                     <button
-                      className="btn-primary flex items-center gap-1 text-[11px] py-0.5 px-2"
+                      className="btn-primary btn-sm"
                       onClick={() => handleScanClick(t)}
                       title="Launch full scan"
                     >
-                      <Play size={10} />
+                      <Play size={11} />
                       Scan
                     </button>
                     <button
-                      className="btn-icon flex items-center text-[11px] py-0.5 px-1.5 border border-bg-border text-slate-400 hover:text-accent-primary hover:border-accent-primary rounded transition-colors"
+                      className="btn-secondary btn-sm px-2"
                       onClick={() => { handleScanClick(t); setShowScanAuth(true) }}
                       title="Scan with authentication"
                     >
-                      <Lock size={10} />
+                      <Lock size={11} />
                     </button>
                     <button
-                      className="btn-danger flex items-center gap-1 text-[11px] py-0.5 px-2"
+                      className="btn-danger btn-sm px-2"
                       onClick={() => handleDeleteTarget(t.id)}
                       title="Delete target"
                     >
-                      <Trash2 size={10} />
+                      <Trash2 size={11} />
                     </button>
                   </div>
                 </td>
@@ -582,6 +583,7 @@ export default function Dashboard() {
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       {/* Scan launch dialog */}

@@ -2,15 +2,25 @@
 @config "../tailwind.config.js";
 
 @layer base {
+  html {
+    color-scheme: dark;
+    background: #07090f;
+  }
   body {
     @apply bg-bg-primary text-slate-200 font-sans antialiased;
     font-size: 14px;
+    line-height: 1.5;
   }
   code, pre, .font-mono { font-family: 'JetBrains Mono', monospace; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #1c2a42; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(0,217,255,0.35); }
+  ::selection { background: rgba(0,217,255,0.2); color: #e2e8f0; }
 }
 
 @utility btn {
-  @apply inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer select-none whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50;
+  @apply inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer select-none whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50;
 }
 
 @utility badge {
@@ -30,7 +40,7 @@
 }
 
 @utility nav-item {
-  @apply flex items-center gap-2.5 px-3 py-2 mx-2 rounded-lg text-sm transition-all duration-150 cursor-pointer select-none;
+  @apply flex items-center gap-2.5 px-3 py-1.5 mx-2 rounded-lg text-sm transition-all duration-150 cursor-pointer select-none;
 }
 
 @utility progress-fill {
@@ -61,7 +71,7 @@
   .btn-ghost { @apply btn text-slate-400 hover:text-slate-200 hover:bg-white/5 active:scale-95; }
   .btn-icon { @apply p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-white/5 transition-all duration-150 cursor-pointer focus:outline-none; }
   .btn-lg { @apply px-5 py-2.5 text-sm; }
-  .btn-sm { @apply px-2 py-1 text-[10px]; }
+  .btn-sm { @apply px-2.5 py-1 text-[11px]; }
 
   /* Badges */
   .badge-critical { @apply badge bg-red-500/15 text-red-400 border border-red-500/25; }
@@ -112,7 +122,7 @@
   /* Nav items */
   .nav-item-inactive { @apply nav-item text-slate-400 hover:text-slate-200 hover:bg-white/5; }
   .nav-item-active { @apply nav-item text-accent-primary bg-accent-primary/10 border border-accent-primary/20 font-medium; }
-  .nav-group-label { @apply px-5 pt-4 pb-1.5 text-[10px] font-semibold text-slate-600 uppercase tracking-widest; }
+  .nav-group-label { @apply px-4 pt-3 pb-1 text-[10px] font-semibold text-slate-500/80 uppercase tracking-widest; }
 
   /* Section layout */
   .section-header { @apply flex items-center justify-between mb-5; }
@@ -165,7 +175,7 @@
   .toast-error   { @apply toast bg-red-950/90 border-red-600/40 text-red-200; }
   .toast-success { @apply toast bg-emerald-950/90 border-emerald-600/40 text-emerald-200; }
   .toast-info    { @apply toast bg-bg-elevated/90 border-bg-border text-slate-200; }
-  .toast-warn    { @apply bg-yellow-950/90 border-yellow-600/40 text-yellow-200; }
+  .toast-warn    { @apply toast bg-yellow-950/90 border-yellow-600/40 text-yellow-200; }
   }
 
   @keyframes slide-in {

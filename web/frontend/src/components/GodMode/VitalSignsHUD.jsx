@@ -3,7 +3,7 @@ import { ShieldAlert, Target, Activity, Zap, Brain, User } from 'lucide-react'
 
 export default function VitalSignsHUD({ findings = 0, assets = 0, coverage = 0, confidence = 0, avgEma = 0, activePersona = null }) {
   return (
-    <div className="grid grid-cols-2 lg:flex lg:items-center gap-4 lg:gap-6 px-4 lg:px-6 py-3 bg-bg-secondary/50 backdrop-blur-md border border-bg-border rounded-xl shadow-glow-cyan/5">
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:flex lg:flex-wrap lg:items-center gap-x-5 gap-y-3 px-4 lg:px-5 py-3 bg-bg-secondary/50 backdrop-blur-md border border-bg-border rounded-xl shadow-glow-cyan/5">
       {/* Findings */}
       <div className="flex flex-col">
         <div className="flex items-center gap-2 text-accent-warn">

@@ -133,7 +133,7 @@ export default function Layout({ children }) {
       />
 
       {/* ── Top Header ─────────────────────────────────────────── */}
-      <header className="flex items-center gap-2 md:gap-3 px-4 h-14 md:h-12 bg-bg-secondary border-b border-bg-border flex-shrink-0 z-30">
+      <header className="flex items-center gap-2 md:gap-3 px-4 h-14 md:h-13 bg-bg-secondary border-b border-bg-border flex-shrink-0 z-30">
         {/* Mobile Menu Toggle */}
         <button 
           className="lg:hidden p-2 -ml-2 text-slate-400 hover:text-accent-primary"
@@ -159,7 +159,7 @@ export default function Layout({ children }) {
           <span className="text-xs text-slate-500 font-medium">Target</span>
           <div className="flex items-center gap-1.5">
             <select
-              className="bg-bg-elevated border border-bg-border rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-accent-primary/50 w-52 cursor-pointer transition-colors"
+              className="bg-bg-elevated border border-bg-border rounded-lg px-3 h-8 text-xs text-slate-200 focus:outline-none focus:border-accent-primary/50 w-40 lg:w-52 cursor-pointer transition-colors"
               value={selectedTarget || ''}
               onChange={e => setSelectedTarget(e.target.value || null)}
             >
@@ -169,7 +169,7 @@ export default function Layout({ children }) {
               ))}
             </select>
             <button 
-              className="p-1.5 rounded-lg bg-bg-elevated border border-bg-border text-slate-400 hover:text-accent-primary hover:border-accent-primary/30 transition-all active:scale-95"
+              className="h-8 w-8 flex items-center justify-center rounded-lg bg-bg-elevated border border-bg-border text-slate-400 hover:text-accent-primary hover:border-accent-primary/30 transition-all active:scale-95"
               onClick={() => setAddModalOpen(true)}
               title="Quick Add Target"
             >
@@ -181,15 +181,15 @@ export default function Layout({ children }) {
         {/* Launch Scan → goes to GOD MODE page */}
         <NavLink
           to="/god-mode"
-          className="btn-primary btn-sm ml-1 h-7 flex items-center gap-1.5 no-underline"
+          className="btn-primary ml-1 h-8 px-3 flex items-center gap-1.5 no-underline"
         >
-          <Play size={10} />
+          <Play size={11} />
           <span className="hidden sm:inline">Launch Scan</span>
-          <span className="sm:hidden text-[9px]">Scan</span>
+          <span className="sm:hidden text-[10px]">Scan</span>
         </NavLink>
 
         {/* Autonomous mode badge */}
-        <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-accent-primary/20 bg-accent-primary/5">
+        <div className="hidden lg:flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-accent-primary/20 bg-accent-primary/5">
           <span className="status-dot-pulse" />
           <span className="text-xs text-accent-primary font-medium">Autonomous</span>
         </div>
@@ -217,25 +217,25 @@ export default function Layout({ children }) {
         </div>
 
         {/* Notifications */}
-        <button className="btn-icon relative">
-          <Bell size={14} />
+        <button className="btn-icon h-8 w-8 flex items-center justify-center relative shrink-0" title="Notifications">
+          <Bell size={15} />
           {notifications.length > 0 && (
-            <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-accent-danger" />
+            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-accent-danger" />
           )}
         </button>
 
         {/* Console toggle */}
         <button
-          className="btn-icon relative"
+          className="btn-icon h-8 w-8 flex items-center justify-center relative shrink-0"
           onClick={() => setConsoleOpen(!consoleOpen)}
           title="Toggle console"
         >
-          <Terminal size={14} className={consoleOpen ? 'text-accent-primary' : ''} />
+          <Terminal size={15} className={consoleOpen ? 'text-accent-primary' : ''} />
           {logs.length > 0 && !consoleOpen && (
-            <span className="absolute -top-1 -right-1 flex h-3 w-3">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent-primary opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-3 w-3 bg-accent-primary text-[8px] items-center justify-center text-bg-primary font-bold">
-                {logs.length > 99 ? '9+' : logs.length}
+            <span className="absolute top-0 right-0 flex h-3.5 min-w-3.5 px-1 items-center justify-center">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent-primary opacity-60"></span>
+              <span className="relative inline-flex rounded-full h-3.5 min-w-3.5 px-1 bg-accent-primary text-[9px] items-center justify-center text-bg-primary font-bold leading-none">
+                {logs.length > 99 ? '99+' : logs.length}
               </span>
             </span>
           )}
@@ -265,11 +265,11 @@ export default function Layout({ children }) {
         {/* Sidebar */}
         <aside className={clsx(
           'flex flex-col bg-bg-secondary border-r border-bg-border flex-shrink-0 transition-all duration-200 z-20',
-          sidebarOpen ? 'w-64 md:w-52' : 'w-0 md:w-14 overflow-hidden md:overflow-visible',
+          sidebarOpen ? 'w-64 md:w-56' : 'w-0 md:w-14 overflow-hidden md:overflow-visible',
           isMobile && sidebarOpen && 'fixed inset-y-0 left-0 h-full shadow-2xl shadow-black/50',
           isMobile && !sidebarOpen && '-translate-x-full md:translate-x-0'
         )}>
-          <nav className="flex-1 py-2 overflow-y-auto overflow-x-hidden">
+          <nav className="flex-1 py-2 overflow-y-auto overflow-x-hidden scrollbar-thin">
             {NAV_GROUPS.map(group => (
               <div key={group.label}>
                 {sidebarOpen && (
@@ -285,7 +285,7 @@ export default function Layout({ children }) {
                     className={({ isActive }) => isActive
                       ? 'nav-item-active'
                       : accent
-                      ? 'nav-item flex items-center gap-2.5 px-3 py-2 mx-2 rounded-lg text-sm transition-all duration-150 cursor-pointer select-none text-orange-400 hover:text-orange-300 hover:bg-orange-500/10'
+                      ? 'nav-item text-orange-400 hover:text-orange-300 hover:bg-orange-500/10'
                       : 'nav-item-inactive'
                     }
                     title={!sidebarOpen ? label : undefined}

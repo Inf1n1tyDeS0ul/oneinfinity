@@ -138,7 +138,7 @@ export default function LaunchPad({
   return (
     <div className="flex flex-col h-full bg-bg-secondary/30 backdrop-blur-xl border-r border-bg-border w-full overflow-y-auto scrollbar-thin scrollbar-thumb-bg-border">
       {/* Launch Control */}
-      <div className="p-4 flex flex-col gap-6">
+      <div className="p-4 flex flex-col gap-5">
         <div className="flex items-center gap-2">
           <Flame size={18} className="text-red-500 animate-pulse" />
           <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-slate-200">Mission Control</h2>
@@ -176,11 +176,11 @@ export default function LaunchPad({
                 key={p.id}
                 onClick={() => { setPreset(p.id); setUserPickedPreset(true) }}
                 className={clsx(
-                  'flex flex-col items-start gap-1 p-2 rounded-lg border text-left transition-all group',
+                  'flex flex-col items-start gap-1.5 p-2.5 rounded-lg border text-left transition-all group cursor-pointer',
                   p.id === 'custom' && 'col-span-2',
                   preset === p.id 
                     ? 'border-accent-primary bg-accent-primary/10 shadow-glow-cyan/5' 
-                    : 'border-bg-border bg-bg-primary/30 hover:border-slate-500 opacity-60 hover:opacity-100'
+                    : 'border-bg-border bg-bg-primary/30 hover:border-slate-500 opacity-75 hover:opacity-100'
                 )}
               >
                 <div className="flex items-center justify-between w-full">
@@ -192,7 +192,7 @@ export default function LaunchPad({
                     <Zap size={10} className="text-accent-purple" />
                   )}
                 </div>
-                <span className="text-[9px] text-slate-500 leading-tight group-hover:text-slate-400 transition-colors">{p.desc}</span>
+                <span className="text-[10px] text-slate-400 leading-snug group-hover:text-slate-300 transition-colors">{p.desc}</span>
               </button>
             ))}
           </div>
@@ -483,10 +483,10 @@ export default function LaunchPad({
         {/* Launch Button */}
         <button
           className={clsx(
-            'w-full py-3 rounded-xl font-black uppercase tracking-[0.15em] text-xs transition-all flex items-center justify-center gap-2',
+            'w-full shrink-0 py-3 px-4 rounded-xl font-black uppercase tracking-[0.15em] text-xs transition-all flex items-center justify-center gap-2',
             target.trim() && !launching && !isRunning
-              ? 'bg-accent-primary text-black shadow-glow-cyan/20 hover:scale-[1.02] active:scale-95'
-              : 'bg-bg-elevated border border-bg-border text-slate-600 cursor-not-allowed'
+              ? 'bg-accent-primary text-black shadow-glow-cyan/20 hover:scale-[1.01] active:scale-95 cursor-pointer'
+              : 'bg-bg-elevated border border-bg-border text-slate-500 cursor-not-allowed'
           )}
           onClick={handleLaunch}
           disabled={!target.trim() || launching || isRunning}
@@ -502,8 +502,8 @@ export default function LaunchPad({
       </div>
 
       {/* Mission Archives */}
-      <div className="mt-auto border-t border-bg-border">
-        <div className="p-4 border-b border-bg-border bg-bg-primary/20">
+      <div className="mt-auto shrink-0 border-t border-bg-border">
+        <div className="px-4 py-3 border-b border-bg-border bg-bg-primary/20">
           <div className="flex items-center gap-2">
             <Clock size={14} className="text-slate-500" />
             <h3 className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Mission Archives</h3>
@@ -520,26 +520,27 @@ export default function LaunchPad({
                 key={s.scan_id}
                 onClick={() => { setSelectedSessionId(s.scan_id); setSession(s); setTab('status') }}
                 className={clsx(
-                  'group flex flex-col gap-1 p-3 border-b border-bg-border/50 cursor-pointer transition-all hover:bg-bg-primary/40',
+                  'group flex flex-col gap-1 px-4 py-2.5 border-b border-bg-border/50 cursor-pointer transition-all hover:bg-bg-primary/40',
                   selectedSessionId === s.scan_id && 'bg-accent-primary/5 border-l-2 border-l-accent-primary'
                 )}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono text-slate-300 truncate w-32">{s.target}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono text-slate-300 truncate">{s.target}</span>
                   <div className={clsx(
-                    'text-[8px] font-black uppercase px-1.5 py-0.5 rounded-sm bg-bg-primary border border-bg-border',
+                    'text-[8px] font-black uppercase px-1.5 py-0.5 rounded-sm bg-bg-primary border border-bg-border shrink-0',
                     TERM_REASONS[s.terminated_by]?.color || 'text-accent-primary'
                   )}>
                     {s.terminated_by ? TERM_REASONS[s.terminated_by]?.label : 'Active'}
                   </div>
                 </div>
-                <div className="flex items-center justify-between text-[9px] text-slate-500 font-mono">
-                  <span>{formatDateTime(s.started_at)}</span>
-                  <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono">
+                  <span className="truncate">{s.started_at ? formatDateTime(s.started_at) : (s.scan_id ? `#${s.scan_id.slice(0, 8)}` : '—')}</span>
+                  <div className="flex items-center gap-2 opacity-70 group-hover:opacity-100 transition-opacity shrink-0">
                     <span className="text-accent-warn">{s.finding_count || 0}F</span>
                     <button 
                       onClick={e => handleDelete(s.scan_id, e)}
-                      className="hover:text-red-500 transition-colors"
+                      className="hover:text-red-500 transition-colors cursor-pointer"
+                      title="Delete session"
                     >
                       <Trash2 size={10} />
                     </button>

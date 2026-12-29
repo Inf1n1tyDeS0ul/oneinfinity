@@ -35,7 +35,21 @@ export default function VulnChainGraph({ scanId, height = 340 }) {
   const [error, setError]           = useState(null)
   const [selected, setSelected]     = useState(null)
   const [chainCount, setChainCount] = useState(0)
+  const [containerWidth, setContainerWidth] = useState(0)
   const graphRef = useRef()
+  const containerRef = useRef(null)
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const updateWidth = () => {
+      if (el.clientWidth > 0) setContainerWidth(el.clientWidth)
+    }
+    updateWidth()
+    const observer = new ResizeObserver(updateWidth)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [scanId])
 
   const fetchChains = useCallback(async () => {
     if (!scanId) return
@@ -114,7 +128,8 @@ export default function VulnChainGraph({ scanId, height = 340 }) {
 
       {/* Canvas */}
       <div
-        className="relative flex-1 bg-bg-primary/40 rounded-xl border border-bg-border overflow-hidden"
+        ref={containerRef}
+        className="relative flex-1 min-w-0 w-full bg-bg-primary/40 rounded-xl border border-bg-border overflow-hidden"
         style={{ minHeight: `${height}px` }}
       >
         {loading ? (
@@ -127,7 +142,7 @@ export default function VulnChainGraph({ scanId, height = 340 }) {
             <GitMerge size={32} className="opacity-20" />
             <span className="italic">No chain data yet — findings appear as the scan runs</span>
           </div>
-        ) : (
+        ) : containerWidth > 0 ? (
           <ForceGraph2D
             ref={graphRef}
             graphData={graphData}
@@ -145,7 +160,7 @@ export default function VulnChainGraph({ scanId, height = 340 }) {
             linkWidth={1.5}
             onNodeClick={handleNodeClick}
             backgroundColor="transparent"
-            width={undefined}
+            width={containerWidth}
             height={height}
             cooldownTicks={100}
             nodeCanvasObject={(node, ctx, globalScale) => {
@@ -173,7 +188,7 @@ export default function VulnChainGraph({ scanId, height = 340 }) {
               }
             }}
           />
-        )}
+        ) : null}
       </div>
 
       {/* Node detail panel */}
