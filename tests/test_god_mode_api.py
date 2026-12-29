@@ -15,7 +15,7 @@ from web.backend.main import _API_KEY as _GOD_MODE_API_KEY
 _AUTH_HEADERS = {"X-API-Key": _GOD_MODE_API_KEY} if _GOD_MODE_API_KEY else {}
 
 @pytest.mark.slow
-@pytest.mark.timeout(30)
+@pytest.mark.timeout(30, method="thread")
 def test_god_mode_run_endpoint_returns_session_id():
     """god-mode run must return a session_id (findings path test)."""
     resp = client.post("/api/god-mode/run", json={"target": "127.0.0.1"}, headers=_AUTH_HEADERS)
