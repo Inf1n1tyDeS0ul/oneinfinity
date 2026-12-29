@@ -1281,13 +1281,34 @@ class FullScanMission(Mission):
         # Non-fatal: never blocks the scan pipeline.
         if result and result.findings:
             try:
-                from oneinfinity.scan.second_order_tracker import SecondOrderTracker
+                from oneinfinity.scan.second_order_tracker import run_second_order_scan
                 from oneinfinity.findings.result_ingestion_engine import get_ingestion_engine as _gie_sot, RawResult as _RR_sot
-                _sot = SecondOrderTracker(target=session.target, scan_id=session.scan_id)
-                _sot_findings = _sot.run(
-                    findings=[f if isinstance(f, dict) else (f.__dict__ if hasattr(f, "__dict__") else {})
-                              for f in result.findings],
-                )
+
+                _sot_fdicts = [
+                    f if isinstance(f, dict) else (f.__dict__ if hasattr(f, "__dict__") else {})
+                    for f in result.findings
+                ]
+                _sot_urls = sorted({
+                    u for f in _sot_fdicts
+                    for u in (f.get("url") or f.get("endpoint"),) if u
+                })
+                _sot_stored_inputs = []
+                _api_endpoints = getattr(getattr(session.recon, "api_map", None), "endpoints", None) or []
+                for _ep in _api_endpoints:
+                    _method = (getattr(_ep, "method", "GET") or "GET").upper()
+                    if _method not in ("POST", "PUT", "PATCH"):
+                        continue
+                    _params = [{"name": p, "location": "body"} for p in (getattr(_ep, "params", None) or [])]
+                    if _params:
+                        _sot_stored_inputs.append({
+                            "url": getattr(_ep, "path", ""), "method": _method, "params": _params[:5],
+                        })
+                _sot_findings = run_second_order_scan(
+                    target=session.target,
+                    scan_id=session.scan_id,
+                    urls=_sot_urls,
+                    stored_input_endpoints=_sot_stored_inputs,
+                ) if _sot_stored_inputs else []
                 if _sot_findings:
                     _gie_sot_bus = _gie_sot()
                     for _sf in _sot_findings:

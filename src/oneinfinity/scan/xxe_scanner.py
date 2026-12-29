@@ -190,7 +190,7 @@ class XXEScanner:
 
         try:
             engine = SourceAnalysisEngine()
-            result = engine.analyze(target_path)
+            result = engine.analyze_directory(target_path)
 
             # Extract XXE findings
             xxe_endpoints = []
