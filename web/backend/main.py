@@ -386,6 +386,7 @@ async def _lifespan(application):
             from oneinfinity.findings.findings_utils import deduplicate_findings as _dedup
         except Exception:
             _dedup = lambda x: x
+        from urllib.parse import urlparse as _urlparse_startup
         for sid, scan in list(SCANS.items()):
             if scan.get("scan_type") != "god_mode":
                 continue
@@ -401,6 +402,27 @@ async def _lifespan(application):
                     items = data if isinstance(data, list) else data.get("findings", [])
                     for raw in items:
                         if isinstance(raw, dict):
+                            # Skip chain_suggestion stubs — speculative "this chain
+                            # might be completable" hints (empty url, vuln_type=
+                            # "unknown", no evidence), not findings. This loader
+                            # reads unified_findings.json straight off disk and
+                            # bypasses both the ingestion-layer filter and the
+                            # judge's exploit-chain-meta guard entirely, so without
+                            # this check every restart re-populates VULNERABILITIES
+                            # with the exact garbage already cleaned from postgres.
+                            if raw.get("source") == "chain_suggestion":
+                                continue
+                            # Same for exploit-chain meta-findings ("Chain detected
+                            # by ExploitChainEngine: ...") with no real url — this
+                            # loader never calls the judge, so its stored
+                            # confirmed_tier (if any) reflects the pre-fix
+                            # rubber-stamped CONFIRMED verdict. Downgrade on load.
+                            _rvt = str(raw.get("vuln_type", "") or "")
+                            if raw.get("vuln_class") == "exploit_chain" or _rvt.startswith("exploit_chain:"):
+                                _rurl = raw.get("url", "") or ""
+                                if not (_rurl and _urlparse_startup(_rurl).netloc):
+                                    raw["confirmed_tier"] = "CANDIDATE"
+                                    raw["confidence"] = min(float(raw.get("confidence", 0.5) or 0.5), 0.5)
                             raw.setdefault("scan_id", sid)
                             raw.setdefault("target", scan.get("target", ""))
                             raw.setdefault("title", raw.get("vulnerability", raw.get("vuln_type", raw.get("type", "Finding"))))
