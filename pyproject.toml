@@ -99,3 +99,8 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "oneinfinity" = []
+
+[tool.pytest.ini_options]
+markers = [
+    "slow: drives a real end-to-end scan/integration path and can hang or take minutes; deselect with -m 'not slow'",
+]
