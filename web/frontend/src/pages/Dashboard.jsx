@@ -17,6 +17,15 @@ const TARGET_TYPES = [
 
 const TYPE_ICONS = { web: Globe, api: Cpu, mobile: Smartphone, ai: Bot }
 
+// Stable fallback placeholders for the charts below — hoisted to module scope so
+// they keep the same array/object identity across renders. An inline literal here
+// would be a fresh reference every render; Recharts 3.x's chart internals re-run
+// animation-driven effects on data-reference change, which (while stats is still
+// loading and these fallbacks render on every tick) causes a setState-in-effect
+// loop that crashes the whole tree with "Maximum update depth exceeded".
+const EMPTY_SCAN_ACTIVITY = [{ date: '—', scans: 0, findings: 0 }]
+const EMPTY_PIE_DATA = [{ name: 'none', value: 1 }]
+
 const SEV_COLORS = {
   critical: '#ef4444', high: '#f97316', medium: '#f59e0b', low: '#3b82f6', info: '#6b7280'
 }
@@ -149,7 +158,7 @@ export default function Dashboard() {
     .map(([name, value]) => ({ name, value }))
 
   // Fallback for Pie chart if empty
-  const displayPieData = pieData.length > 0 ? pieData : [{ name: 'none', value: 1 }]
+  const displayPieData = pieData.length > 0 ? pieData : EMPTY_PIE_DATA
 
   const recentScans = scans.slice(0, 5)
   const recentVulns = vulnerabilities.slice(0, 5)
@@ -215,9 +224,7 @@ export default function Dashboard() {
           <div className="p-3 h-44">
             <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100}>
               <AreaChart 
-                data={stats?.scan_activity && stats.scan_activity.length > 0 ? stats.scan_activity : [
-                  { date: '—', scans: 0, findings: 0 }
-                ]}
+                data={stats?.scan_activity && stats.scan_activity.length > 0 ? stats.scan_activity : EMPTY_SCAN_ACTIVITY}
                 margin={{ top: 5, right: 5, left: -20, bottom: 0 }}
               >
                 <defs>

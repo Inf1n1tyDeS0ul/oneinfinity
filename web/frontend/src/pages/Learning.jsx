@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { BookOpen, BarChart2, RefreshCw, TrendingUp, Target, Wrench, ShieldAlert, Database, Zap } from 'lucide-react'
 import { endpoints } from '../utils/api'
 import { useStore } from '../store/useStore'
@@ -45,12 +45,20 @@ export default function Learning() {
     } finally { setPlanLoading(false) }
   }
 
-  // Chart data: vuln types by EMA score
-  const chartData = stats?.vuln_type_stats
-    ? Object.entries(stats.vuln_type_stats)
-        .map(([k, v]) => ({ name: k, score: Math.round((v?.ema_score || 0) * 100), count: v?.count || 0 }))
-        .sort((a, b) => b.score - a.score)
-    : []
+  // Chart data: vuln types by EMA score.
+  // Memoized: an unmemoized array here is a fresh reference every render, and
+  // Recharts 3.x's chart internals re-run animation-driven effects on data-
+  // reference change — that causes a setState-in-effect loop that crashes the
+  // whole tree with "Maximum update depth exceeded" (React error #185).
+  const chartData = useMemo(() => (
+    stats?.vuln_type_stats
+      ? Object.entries(stats.vuln_type_stats)
+          .map(([k, v]) => ({ name: k, score: Math.round((v?.ema_score || 0) * 100), count: v?.count || 0 }))
+          .sort((a, b) => b.score - a.score)
+      : []
+  ), [stats?.vuln_type_stats])
+
+  const top10ChartData = useMemo(() => chartData.slice(0, 10), [chartData])
 
   const avgEma = chartData.length > 0
     ? Math.round(chartData.reduce((acc, curr) => acc + (curr.score || 0), 0) / chartData.length)
@@ -134,7 +142,7 @@ export default function Learning() {
                 {chartData.length > 0 ? (
                   <div className="p-4 h-64">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={chartData.slice(0, 10)}>
+                      <BarChart data={top10ChartData}>
                         <XAxis dataKey="name" tick={{ fontSize: 9, fill: '#6b7280' }} angle={-30} textAnchor="end" height={60} />
                         <YAxis tick={{ fontSize: 9, fill: '#6b7280' }} domain={[0, 100]} unit="%" />
                         <Tooltip

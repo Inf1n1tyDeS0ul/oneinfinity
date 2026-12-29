@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { Search, ShieldAlert, Key, Filter, Clock } from 'lucide-react';
 import api from '../utils/api';
@@ -37,12 +37,17 @@ export default function SecretDashboard() {
 
   const filteredFindings = findings.filter(f => filterSev === 'ALL' || f.severity.toUpperCase() === filterSev);
 
-  const severityData = [
+  // Memoized: an unmemoized array here is a fresh reference on every 5s poll
+  // re-render (see the setInterval above), and Recharts 3.x's chart internals
+  // re-run animation-driven effects on data-reference change — that causes a
+  // setState-in-effect loop that crashes the whole tree with "Maximum update
+  // depth exceeded" (React error #185).
+  const severityData = useMemo(() => [
     { name: 'CRITICAL', value: findings.filter(f => f.severity.toLowerCase() === 'critical').length },
     { name: 'HIGH', value: findings.filter(f => f.severity.toLowerCase() === 'high').length },
     { name: 'MEDIUM', value: findings.filter(f => f.severity.toLowerCase() === 'medium').length },
     { name: 'LOW', value: findings.filter(f => f.severity.toLowerCase() === 'low').length }
-  ].filter(d => d.value > 0);
+  ].filter(d => d.value > 0), [findings])
 
   return (
     <div className="p-6 space-y-6 bg-slate-950 text-slate-200 min-h-screen">
