@@ -233,12 +233,6 @@ class BountyHunterEngine:
             pass
             pass
 
-        try:
-            from oneinfinity.scan.parallel_scan_engine import parallel_scan_engine
-            self._parallel_engine = parallel_scan_engine
-        except ImportError:
-            pass
-
     # ── Public API ────────────────────────────────────────────────────────────
 
     def start_session(self, config: HunterConfig = None) -> HunterSession:

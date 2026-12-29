@@ -199,7 +199,7 @@ class GoOOBListener:
         listener.stop()                        # no-op; sidecar manages itself
 
     ``scan_id`` is also accessible as ``listener.scan_id`` for payload
-    correlation with GoSSRFEngine.
+    correlation with the SSRF scanner (``go_ssrf_bridge.py``).
     """
 
     def __init__(self, scan_id: str | None = None, target_hint: str = "") -> None:

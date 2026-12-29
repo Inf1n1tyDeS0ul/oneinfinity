@@ -356,7 +356,7 @@ This replaces the static bypass payload list with a live, adaptive loop.
 | Component | Recommendation |
 |-----------|---------------|
 | `frida_scripts/*.js` (5 files) | **Delete** — exact duplicates of inline Python constants in `mobile/dynamic_analysis.py`. No code loads them from disk. |
-| `go_oob_bridge.py` | **Implement or delete** — zero call-sites anywhere. Either wire it to replace OOBEngine or remove it. |
+| ~~`go_oob_bridge.py`~~ | **Done** — deleted; superseded by `go_oob_listener.py`, which is wired via `blind_xss_engine.py`. |
 | `go_target_disc_bridge.py` | **Delete** — zero call-sites even outside god mode. Binary unclear. |
 | `run_smuggling_python` in TOOL_REGISTRY | **Remove registry entry** — `SmugglingEngine` supersedes it. Two parallel implementations; the wrapper never fires. |
 | `httpx`, `subfinder`, `kxss` dispatch branches in `_run_tool_safe` | **Delete dead branches** — never added to plan by any rule; unreachable code. |

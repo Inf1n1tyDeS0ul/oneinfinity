@@ -838,13 +838,8 @@ class TestIntegrationSmoke(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class TestGoSidecars(unittest.TestCase):
-    """GoSSRFEngine, GoOOBListener, GoReconBridge, GoIDOREngine: is_available()
-    returns bool without raising; scan/run returns [] when sidecar unavailable."""
-
-    def test_go_ssrf_engine_is_available_returns_bool(self):
-        from src.oneinfinity.scan.go_ssrf_engine import GoSSRFEngine
-        result = GoSSRFEngine.is_available()
-        self.assertIsInstance(result, bool)
+    """GoOOBListener, GoReconBridge: is_available() returns bool without
+    raising; scan/run returns [] when sidecar unavailable."""
 
     def test_go_oob_listener_is_available_returns_bool(self):
         from src.oneinfinity.scan.go_oob_listener import GoOOBListener
@@ -855,35 +850,6 @@ class TestGoSidecars(unittest.TestCase):
         from src.oneinfinity.recon.go_recon_bridge import GoReconBridge
         result = GoReconBridge.is_available()
         self.assertIsInstance(result, bool)
-
-    def test_go_idor_engine_is_available_returns_bool(self):
-        from src.oneinfinity.scan.go_idor_engine import GoIDOREngine
-        result = GoIDOREngine.is_available()
-        self.assertIsInstance(result, bool)
-
-    def test_go_ssrf_engine_scan_returns_list_without_sidecar(self):
-        """scan() returns [] gracefully when grpc/sidecar unavailable."""
-        import asyncio
-        from src.oneinfinity.scan.go_ssrf_engine import GoSSRFEngine
-        engine = GoSSRFEngine()
-        with unittest.mock.patch.dict("sys.modules", {"grpc": None}):
-            result = asyncio.get_event_loop().run_until_complete(
-                engine.scan("https://example.com/api?url=FUZZ")
-            )
-        self.assertIsInstance(result, list)
-        self.assertEqual(result, [])
-
-    def test_go_idor_engine_run_returns_list_without_sidecar(self):
-        """run() returns [] gracefully when grpc unavailable."""
-        import asyncio
-        from src.oneinfinity.scan.go_idor_engine import GoIDOREngine
-        engine = GoIDOREngine()
-        with unittest.mock.patch.dict("sys.modules", {"grpc": None}):
-            result = asyncio.get_event_loop().run_until_complete(
-                engine.run("https://example.com")
-            )
-        self.assertIsInstance(result, list)
-        self.assertEqual(result, [])
 
     def test_go_oob_listener_instantiation(self):
         """GoOOBListener can be instantiated with and without explicit scan_id."""
