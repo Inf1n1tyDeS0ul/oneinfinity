@@ -76,7 +76,12 @@ export default function App() {
   }, [consoleOpen, setConsoleOpen])
 
   useWebSocket((entry) => {
-    if (entry.type === 'pong') return
+    // 'pong' is a keepalive reply; 'state_sync' is the connection-envelope the
+    // backend sends once per accepted /ws/logs connection (scans summary +
+    // vulnerabilities_count + recent_logs, not a log line itself — it has no
+    // message/level/source). Every reconnect was pushing that envelope into
+    // the log list as a blank "[*]" entry with nothing after it.
+    if (entry.type === 'pong' || entry.type === 'state_sync') return
     addLog(entry)
     if (entry.is_forensic) {
       const event = new CustomEvent('FORENSIC_SIGNAL', { detail: entry });

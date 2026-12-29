@@ -3622,8 +3622,17 @@ async def ws_logs(websocket: WebSocket, token: Optional[str] = None):
         pass
     try:
         while True:
-            # Keep connection alive by receiving pings
-            data = await asyncio.wait_for(websocket.receive_text(), timeout=30.0)
+            # Keep connection alive by receiving pings. The client pings every
+            # 25s (useWebSocket.js), but Chrome throttles setInterval in
+            # background/unfocused tabs to ~once per 60s (Intensive Timer
+            # Throttling) — a 30s timeout here was shorter than a throttled
+            # ping could arrive, so the server force-closed every backgrounded
+            # client every ~60s, which reconnected and immediately got
+            # throttled again. That churn fed a bare {"type":"state_sync"}
+            # envelope into the log console on every reconnect, rendering as
+            # a blank "[*]" line with no message. 90s gives 3x the client's
+            # normal interval, comfortably above the ~60s throttled worst case.
+            data = await asyncio.wait_for(websocket.receive_text(), timeout=90.0)
             if data == "ping":
                 await websocket.send_text(json.dumps({"type": "pong"}))
     except (WebSocketDisconnect, asyncio.TimeoutError):
