@@ -66,49 +66,43 @@ class ScannerFinding:
 # ─────────────────────────────────────────────────────────────────────────────
 
 async def scan_deserialization(target: str) -> List[ScannerFinding]:
-    """Scan deserialization vulnerabilities."""
+    """
+    Scan deserialization vulnerabilities.
+
+    Delegates to the full DeserializationScanner (real Java/ysoserial-style
+    gadget chains, PHP object injection, Python pickle RCE, .NET ViewState
+    tampering) instead of the magic-bytes-only canary check this wrapper
+    used to call via tool_wrappers.run_deserialization_test.
+    """
     log.info(f"Scanning deserialization for {target}")
 
-    findings = []
-
     try:
-        from oneinfinity.modules.tool_wrappers import run_deserialization_test
+        from oneinfinity.scan.deserialization_scanner import scan_deserialization as _full_scan_deserialization
     except ImportError:
-        log.warning("Deserialization test not available")
+        log.warning("DeserializationScanner not available")
         return []
 
-    # Get POST endpoints from traffic
     try:
-        from oneinfinity.scan.traffic_capture_engine import traffic_capture_engine
-        requests = traffic_capture_engine.list(target=target, limit=200)
-        urls = [
-            req.to_json().get("url", "") if hasattr(req, 'to_json') else req.get("url", "")
-            for req in requests
-            if (req.to_json() if hasattr(req, 'to_json') else req).get("method") in ("POST", "PUT")
-        ]
-        urls = list(set(urls))[:20]
-    except Exception:
-        urls = [target]
+        raw_findings = await _full_scan_deserialization(target)
+    except Exception as e:
+        log.debug(f"Deserialization scan failed for {target}: {e}")
+        return []
 
-    # Test each URL
-    for url in urls:
-        try:
-            result = run_deserialization_test(url, timeout=10)
-            if result.success and result.data.get("findings"):
-                for raw_finding in result.data["findings"]:
-                    findings.append(ScannerFinding(
-                        finding_id=hashlib.md5(f"deser_{url}_{raw_finding.get('parameter')}".encode()).hexdigest()[:16],
-                        vuln_type="insecure_deserialization",
-                        title=raw_finding.get("vulnerability", "Deserialization"),
-                        severity=raw_finding.get("severity", "critical"),
-                        url=url,
-                        parameter=raw_finding.get("parameter", "body"),
-                        evidence=raw_finding.get("extra", {}).get("error_snippet", ""),
-                        confidence=0.90,
-                        tool="deserialization_scanner"
-                    ))
-        except Exception as e:
-            log.debug(f"Deserialization test failed for {url}: {e}")
+    findings = []
+    for raw in raw_findings:
+        url = raw.get("url", target)
+        findings.append(ScannerFinding(
+            finding_id=hashlib.md5(f"deser_{url}_{raw.get('vuln_type')}".encode()).hexdigest()[:16],
+            vuln_type=raw.get("vuln_type", "insecure_deserialization"),
+            title=raw.get("vuln_type", "Insecure Deserialization").replace("_", " ").title(),
+            severity=raw.get("severity", "critical"),
+            url=url,
+            parameter=raw.get("parameter", "body"),
+            payload=raw.get("payload", ""),
+            evidence=raw.get("evidence", ""),
+            confidence=0.90,
+            tool="deserialization_scanner",
+        ))
 
     log.info(f"Deserialization scan complete: {len(findings)} findings")
     return findings
@@ -233,49 +227,43 @@ async def scan_saml(target: str) -> List[ScannerFinding]:
 # ─────────────────────────────────────────────────────────────────────────────
 
 async def scan_prototype_pollution(target: str) -> List[ScannerFinding]:
-    """Scan prototype pollution vulnerabilities."""
+    """
+    Scan prototype pollution vulnerabilities.
+
+    Delegates to the full PrototypePollutionScanner (query/JSON/URL-encoded
+    injection, DOM-gadget reflection, RCE-escalation chain on confirmed
+    server-side findings) instead of the reflection-only 5-payload check
+    this wrapper used to call via tool_wrappers.run_prototype_pollution_test.
+    """
     log.info(f"Scanning prototype pollution for {target}")
 
-    findings = []
-
     try:
-        from oneinfinity.modules.tool_wrappers import run_prototype_pollution_test
+        from oneinfinity.scan.prototype_pollution_scanner import scan_prototype_pollution as _full_scan_pp
     except ImportError:
-        log.warning("Prototype pollution test not available")
+        log.warning("PrototypePollutionScanner not available")
         return []
 
-    # Get endpoints from traffic
     try:
-        from oneinfinity.scan.traffic_capture_engine import traffic_capture_engine
-        requests = traffic_capture_engine.list(target=target, limit=200)
-        urls = [
-            req.to_json().get("url", "") if hasattr(req, 'to_json') else req.get("url", "")
-            for req in requests
-        ]
-        urls = list(set(urls))[:20]
-    except Exception:
-        urls = [target]
+        raw_findings = await _full_scan_pp(target, timeout=10)
+    except Exception as e:
+        log.debug(f"Prototype pollution scan failed for {target}: {e}")
+        return []
 
-    # Test each URL
-    for url in urls:
-        try:
-            result = run_prototype_pollution_test(url, timeout=10)
-            if result.success and result.data.get("findings"):
-                for raw_finding in result.data["findings"]:
-                    findings.append(ScannerFinding(
-                        finding_id=hashlib.md5(f"proto_{url}_{raw_finding.get('parameter')}".encode()).hexdigest()[:16],
-                        vuln_type="prototype_pollution",
-                        title=raw_finding.get("vulnerability", "Prototype Pollution"),
-                        severity=raw_finding.get("severity", "high"),
-                        url=url,
-                        parameter=raw_finding.get("parameter", ""),
-                        payload=raw_finding.get("extra", {}).get("payload", ""),
-                        evidence=f"Reflected: {raw_finding.get('extra', {}).get('reflected', False)}",
-                        confidence=0.85,
-                        tool="prototype_pollution_scanner"
-                    ))
-        except Exception as e:
-            log.debug(f"Prototype pollution test failed: {e}")
+    findings = []
+    for raw in raw_findings:
+        url = raw.get("url", target)
+        findings.append(ScannerFinding(
+            finding_id=hashlib.md5(f"proto_{url}_{raw.get('vuln_type')}".encode()).hexdigest()[:16],
+            vuln_type=raw.get("vuln_type", "prototype_pollution"),
+            title=raw.get("vuln_type", "Prototype Pollution").replace("_", " ").title(),
+            severity=raw.get("severity", "high"),
+            url=url,
+            parameter=raw.get("parameter", ""),
+            payload=raw.get("payload", ""),
+            evidence=raw.get("evidence", ""),
+            confidence=0.85,
+            tool="prototype_pollution_scanner",
+        ))
 
     log.info(f"Prototype pollution scan complete: {len(findings)} findings")
     return findings

@@ -1495,6 +1495,37 @@ class CanonicalExecutor:
                 except Exception as _bxe:
                     log.debug("active_testing BlindXSSEngine: %s", _bxe)
 
+                # 4. API Version Tester — debug-info disclosure, Werkzeug
+                # debugger exposure, API version downgrade, JWT bypass, IDOR,
+                # type confusion, rate-limit bypass via spoofed IP headers.
+                try:
+                    from oneinfinity.scan.api_version_tester import scan_api_versions
+                    _avt_findings = await scan_api_versions(probe_target)
+                    for _af in (_avt_findings or []):
+                        _fd = _af if isinstance(_af, dict) else vars(_af)
+                        _fd.setdefault("source_type", "tool")
+                        _fd.setdefault("tool", "api_version_tester")
+                        _fd.setdefault("confidence", 0.80)
+                        _p12_findings.append(_fd)
+                except Exception as _ave:
+                    log.debug("active_testing api_version_tester: %s", _ave)
+
+                # 5. Card/Banking API Tester — negative-amount transfer,
+                # zero-amount transfer, over-limit purchase, card/account IDOR.
+                # Only meaningful against fintech-style endpoints; no-ops
+                # harmlessly (returns []) when no transfer/purchase routes exist.
+                try:
+                    from oneinfinity.scan.card_api_tester import scan_card_api
+                    _cat_findings = scan_card_api(probe_target)
+                    for _cf2 in (_cat_findings or []):
+                        _fd = _cf2 if isinstance(_cf2, dict) else vars(_cf2)
+                        _fd.setdefault("source_type", "tool")
+                        _fd.setdefault("tool", "card_api_tester")
+                        _fd.setdefault("confidence", 0.75)
+                        _p12_findings.append(_fd)
+                except Exception as _cae:
+                    log.debug("active_testing card_api_tester: %s", _cae)
+
                 return _p12_findings
 
             _p12_results = _asyncio.run(_run_p12_scanners())
@@ -3411,19 +3442,42 @@ class CanonicalExecutor:
         except Exception as _jce_exc:
             log.debug("browser_analysis JSChunkEnumerator failed (non-fatal): %s", _jce_exc)
 
-        # ── Source Map Scanner ─────────────────────────────────────────────
+        # ── Source Map Reconstructor (full: source-map exposure, dependency
+        # confusion, + re-runs secret extraction on the reconstructed source) ──
         try:
-            from oneinfinity.modules.tool_wrappers import run_source_map_scanner
-            sm_result = run_source_map_scanner(probe_url, urls=js_urls[:30], headers=auth_headers)
-            for f in (sm_result.data or {}).get("findings", []):
+            from oneinfinity.scan.js_source_map_reconstructor import JSSourceMapReconstructor
+            _smr = JSSourceMapReconstructor(timeout=15, headers=auth_headers)
+            _smr_findings, _smr_endpoints = _smr.reconstruct_all(probe_url, js_urls[:30])
+            for f in _smr_findings:
                 f.setdefault("source_type", "tool")
-                f.setdefault("vuln_type", "Exposed JavaScript Source Map")
                 f.setdefault("confidence", 0.90)
                 findings.append(f)
-            if (sm_result.data or {}).get("findings"):
-                log.info("browser_analysis source maps: %d findings", len(sm_result.data["findings"]))
+            if _smr_endpoints:
+                js_urls = list(dict.fromkeys(js_urls + _smr_endpoints))
+            if _smr_findings:
+                log.info("browser_analysis JSSourceMapReconstructor: %d findings", len(_smr_findings))
+        except ImportError:
+            log.debug("browser_analysis JSSourceMapReconstructor not available")
         except Exception as exc:
             log.debug("browser_analysis source map scan: %s", exc)
+
+        # ── Static Prototype-Pollution Sink Scanner (lodash merge, jQuery
+        # .extend, deepmerge, Object.assign, __proto__ sinks in fetched JS) ──
+        try:
+            from oneinfinity.scan.prototype_pollution_source_scanner import PrototypePollutionSourceScanner
+            _ppss = PrototypePollutionSourceScanner(timeout=15, headers=auth_headers)
+            _ppss_findings = _ppss.scan_urls(probe_url, js_urls[:30])
+            for f in _ppss_findings:
+                f.setdefault("source_type", "tool")
+                f.setdefault("vuln_type", "prototype_pollution_source")
+                f.setdefault("confidence", 0.70)
+                findings.append(f)
+            if _ppss_findings:
+                log.info("browser_analysis PrototypePollutionSourceScanner: %d findings", len(_ppss_findings))
+        except ImportError:
+            log.debug("browser_analysis PrototypePollutionSourceScanner not available")
+        except Exception as exc:
+            log.debug("browser_analysis prototype pollution source scan: %s", exc)
 
         # ── Clickjacking Test ──────────────────────────────────────────────
         try:

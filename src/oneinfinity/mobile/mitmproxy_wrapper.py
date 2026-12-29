@@ -137,6 +137,14 @@ def response(flow: http.HTTPFlow) -> None:
         self._tail_thread = threading.Thread(target=self._tail_log_to_db, daemon=True)
         self._tail_thread.start()
 
+        # Reactive fuzzing: auto-dispatch fuzz tasks for interesting params
+        # (token/auth/session/id/etc.) seen in captured mobile_live_proxy traffic.
+        try:
+            from oneinfinity.scan.swarm_watcher import swarm_watcher
+            swarm_watcher.start()
+        except Exception as exc:
+            log.debug("SwarmWatcher activation failed (non-fatal): %s", exc)
+
     def stop(self, device_id: str = ""):
         """Stop the background proxy."""
         self._stop_event.set()
@@ -145,6 +153,11 @@ def response(flow: http.HTTPFlow) -> None:
         if self.proc:
             self.proc.terminate()
             log.info("mitmproxy stopped.")
+        try:
+            from oneinfinity.scan.swarm_watcher import swarm_watcher
+            swarm_watcher.stop()
+        except Exception as exc:
+            log.debug("SwarmWatcher deactivation failed (non-fatal): %s", exc)
 
     def get_live_traffic(self) -> List[Dict]:
         """Proxy method to fetch from DB instead of file now."""

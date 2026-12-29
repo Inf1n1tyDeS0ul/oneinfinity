@@ -342,6 +342,61 @@ class SwarmWorker:
                     log.debug("[worker:%s] TrafficFuzzer: fuzz_param(%s) error: %s",
                               self.worker_id, param, exc)
 
+            # Phase 2: coverage-guided mutation fuzzing (FuzzerDriver) on the
+            # first interesting param — corpus/mutation/coverage feedback finds
+            # anomalies the fixed-wordlist pass above misses. Bounded to one
+            # param + modest iteration count since this runs synchronously.
+            try:
+                first_param = sorted(params_to_fuzz)[0]
+
+                def _send_fn(payload: str, part: str, _request_id=request_id, _param=first_param):
+                    from oneinfinity.scan.fuzzer_driver import MockResponse
+                    overrides = {}
+                    if part in ("param", "path"):
+                        overrides["params"] = {_param: payload}
+                    elif part == "header":
+                        overrides["headers"] = {"X-Fuzz-" + _param: payload}
+                    else:  # body
+                        overrides["body"] = payload
+                    r = traffic_replay_engine.replay(
+                        _request_id, use_proxy=False, timeout=15, source_tag="fuzzer_driver",
+                        **overrides,
+                    )
+                    return MockResponse(
+                        status=r.replayed_status,
+                        body=r.response_body.encode(errors="replace"),
+                        headers=r.response_headers or {},
+                    )
+
+                from oneinfinity.scan.fuzzer_driver import FuzzerDriver
+                driver = FuzzerDriver(url=original.url, iterations=60, timeout_secs=15,
+                                      send_fn=_send_fn, target_parts=["param", "header", "body"])
+                fuzz_results = driver.run()
+                for fr in fuzz_results:
+                    if fr.get("type") == "finding":
+                        findings.append({
+                            "type": "coverage_guided_fuzz_finding",
+                            "target": original.url,
+                            "param": first_param,
+                            "payload": fr.get("payload", "")[:200],
+                            "target_part": fr.get("target_part", ""),
+                            "status_code": fr.get("status_code"),
+                            "error_sigs": fr.get("error_sigs", []),
+                            "request_id": request_id,
+                            "severity": "high",
+                            "confidence": 0.65,
+                            "tool": "fuzzer_driver",
+                        })
+                if fuzz_results:
+                    log.info("[worker:%s] TrafficFuzzer: FuzzerDriver %d corpus entries, %d findings",
+                              self.worker_id, len(fuzz_results),
+                              sum(1 for fr in fuzz_results if fr.get("type") == "finding"))
+            except ImportError as exc:
+                log.debug("[worker:%s] TrafficFuzzer: FuzzerDriver not available: %s", self.worker_id, exc)
+            except Exception as exc:
+                log.debug("[worker:%s] TrafficFuzzer: FuzzerDriver pass failed (non-fatal): %s",
+                          self.worker_id, exc)
+
             return {
                 "phase": "traffic_fuzzer",
                 "target": target,
