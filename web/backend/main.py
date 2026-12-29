@@ -43,6 +43,26 @@ _SAFE_TARGET_RE = _re.compile(
 )
 _SHELL_META_RE = _re.compile(r'[;&|`$<>()\\\n\r]')
 
+def _is_loopback_target(target: str) -> bool:
+    """True if `target` resolves to the scanner's own host (127.0.0.1/localhost/::1).
+
+    Used to keep crash-recovery auto-resume (see _lifespan's god-mode state-file
+    import) from re-launching a scan against the tool's own dev instance forever:
+    those sessions almost never reach a clean terminated_by/.stop state (killed by
+    `pkill`/restart during development, not stopped through the API), so without
+    this guard every backend restart would treat them as "died mid-scan" and
+    relaunch them — recreating the same self-scan findings/scans/graph nodes on
+    a loop. Real external targets are unaffected.
+    """
+    if not target:
+        return False
+    from urllib.parse import urlparse as _urlparse
+    t = target.strip()
+    if '://' not in t:
+        t = '//' + t  # let urlparse populate .netloc for a bare "host" or "host:port"
+    host = _urlparse(t).netloc.split(':')[0].lower()
+    return host in ('localhost', '127.0.0.1', '::1') or host.startswith('127.')
+
 def _validate_target(domain: str) -> str:
     """Raise HTTPException(400) if the target fails denylist or allowlist checks."""
     if not domain:
@@ -241,8 +261,15 @@ async def _lifespan(application):
                 # status="failed" to the DB without the scan itself having actually
                 # terminated; trusting existing.status here would then permanently
                 # treat every future restart's genuinely-still-going scan as ineligible).
+                # Never auto-resume a scan against the scanner's own host: these are
+                # dev/self-test sessions that are almost never stopped cleanly through
+                # the API (killed by `pkill`/restart instead), so without this guard
+                # every backend restart would treat them as "died mid-scan" and
+                # relaunch them forever, recreating the same self-scan findings/scans.
+                _candidate_target = state.get("target", existing.get("target", ""))
                 if (not terminated_by and _candidate_start_ts
-                        and _candidate_start_ts > _resume_candidate_start_ts):
+                        and _candidate_start_ts > _resume_candidate_start_ts
+                        and not _is_loopback_target(_candidate_target)):
                     _resume_candidate_start_ts = _candidate_start_ts
                     _resume_candidate_sid = sid
                 # Skip if in-memory record already has equal/better finding count
