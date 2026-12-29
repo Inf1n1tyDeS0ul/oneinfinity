@@ -71,13 +71,13 @@ models:
       - GENERAL
 
   claude-sonnet-4-6:
-    provider: anthropic
+    provider: bedrock
     tier: STANDARD
     cost_per_1k_input: 0.00300
     cost_per_1k_output: 0.01500
     max_context_tokens: 200000
     latency_class: INTERACTIVE
-    enabled: false
+    enabled: true
     capabilities:
       - RECON
       - VULN_ANALYSIS
@@ -91,6 +91,26 @@ models:
       - BIZ_LOGIC
       - GENERAL
 
+  eu.anthropic.claude-sonnet-4-6:
+    provider: bedrock
+    tier: STANDARD
+    cost_per_1k_input: 0.00300
+    cost_per_1k_output: 0.01500
+    max_context_tokens: 200000
+    latency_class: INTERACTIVE
+    enabled: true
+    capabilities:
+      - RECON
+      - VULN_ANALYSIS
+      - EXPLOIT_GEN
+      - HYPOTHESIS
+      - CHAIN_DETECTION
+      - PAYLOAD_MUTATION
+      - CODE_ANALYSIS
+      - REPORT_WRITING
+      - OSINT
+      - BIZ_LOGIC
+      - GENERAL
   claude-opus-4-7:
     provider: anthropic
     tier: PREMIUM
