@@ -3136,6 +3136,14 @@ class CanonicalExecutor:
                 for item in raw.get(key, []):
                     if not isinstance(item, dict):
                         continue
+                    # Skip chain_suggestion stubs — speculative "this chain might be
+                    # completable" hints (empty url, vuln_type="unknown", no evidence),
+                    # not findings. Same exclusion already applied to the narrower
+                    # idor/race/bypass lists in god_mode_engine.py; "validated_chains"
+                    # above mixes real validated chains with these stubs, so it needs
+                    # the same per-item filter.
+                    if item.get("source") == "chain_suggestion":
+                        continue
                     item.setdefault("source_type", "tool")
                     item.setdefault("confidence", 0.75)
                     item.setdefault("validation_status", "unverified")

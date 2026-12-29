@@ -663,8 +663,16 @@ class FindingValidationEngine:
         # No evidence to validate — preserve original tool confidence rather than leaving 0.0
         result.confidence = float(finding.get("confidence", 0) or 0)
         # Passive/informational tool findings (no payload) with sufficient confidence pass through
-        # e.g. nuclei informational templates: missing headers, TLS info, robots.txt
-        if not payload and result.confidence >= 0.5 and finding.get("source_type") == "tool":
+        # e.g. nuclei informational templates: missing headers, TLS info, robots.txt.
+        # Requires a real url and vuln_type: speculative stubs (e.g. chain_suggestion
+        # "this chain might be completable" hints) also carry source_type="tool" and
+        # confidence>=0.5 but have no url/vuln_type at all — without this check they
+        # pass straight through to confirmed_tier=CONFIRMED despite having zero evidence.
+        from urllib.parse import urlparse as _urlparse_gv
+        _has_real_url = bool(url) and bool(_urlparse_gv(url).netloc)
+        _has_real_vuln_type = bool(vuln_type) and vuln_type not in ("unknown", "", "none")
+        if (not payload and result.confidence >= 0.5 and finding.get("source_type") == "tool"
+                and _has_real_url and _has_real_vuln_type):
             result.evidence = finding.get("evidence", "")[:200]
             result.evidence_type = "passthrough"
             result.flags.append("tool_validated_passthrough")
