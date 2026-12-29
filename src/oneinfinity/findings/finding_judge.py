@@ -268,6 +268,31 @@ class FindingJudge:
         if _impact.status == _IV_DISPROVEN:
             log.info("FindingJudge: %s impact-disproven — %s", finding_id, _impact.reason)
 
+        # ── Exploit-chain meta-finding guard (non-LLM) ─────────────────────────
+        # ExploitChainEngine / attack_chains entries ("vuln_type" prefixed with
+        # "exploit_chain:", or vuln_class=="exploit_chain") are DERIVED insights —
+        # "these other already-recorded findings chain together" — not independent
+        # evidence of their own. They carry no url/request/response; their
+        # "evidence" field just restates the title (e.g. "Chain detected by
+        # ExploitChainEngine: SSRF → Cloud Metadata → Credential Leak"). Handing
+        # that text to the LLM judge got it rubber-stamped CONFIRMED at 98%
+        # confidence with zero concrete proof. The judge must never rate these
+        # CONFIRMED/INFERRED on narrative alone — the underlying atomic findings
+        # already carry whatever tier they individually earned.
+        _vuln_type_raw = str(finding.get("vuln_type", "") or "")
+        _is_chain_meta = (
+            (finding.get("vuln_class") == "exploit_chain" or _vuln_type_raw.startswith("exploit_chain:"))
+            and not _url and not finding.get("request") and not finding.get("response_diff")
+        )
+        if _is_chain_meta:
+            log.debug("FindingJudge: %s is an evidence-free exploit-chain meta-finding — capping to CANDIDATE", finding_id)
+            v = self._heuristic_verdict(
+                finding, TIER_CANDIDATE,
+                reason="Exploit-chain meta-finding has no independent url/evidence; derived from other findings",
+            )
+            v.decoy_suspected, v.decoy_reason, v.impact_verified = _decoy.is_suspected, _decoy.reason, _impact.status
+            return v
+
         # Fast path: skip LLM call for very low-confidence findings
         if heuristic_confidence < _effective_skip:
             log.debug("FindingJudge: skip LLM for %s (confidence=%.2f < %.2f)",
