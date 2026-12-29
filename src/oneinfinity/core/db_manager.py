@@ -284,13 +284,11 @@ class DBManager:
         severity: Optional[str] = None,
         limit: int = 1000,
     ) -> list:
-        if self.mode not in ("distributed", "postgres"):
-            raise RuntimeError(
-                f"get_findings requires Postgres mode (current mode: {self.mode!r}). "
-                "Ensure PostgreSQL is configured and DISTRIBUTED_MODE=true."
-            )
-        return await self._pg_get_findings(scan_id=scan_id, target=target,
-                                           severity=severity, limit=limit)
+        if self.mode in ("distributed", "postgres"):
+            return await self._pg_get_findings(scan_id=scan_id, target=target,
+                                               severity=severity, limit=limit)
+        return self._sqlite_get_findings(scan_id=scan_id, target=target,
+                                          severity=severity, limit=limit)
 
     async def _pg_get_findings(self, scan_id=None, target=None, severity=None, limit=1000) -> list:
         conditions, params = [], []
@@ -421,6 +419,16 @@ class DBManager:
             log.warning("DBManager._pg_check_and_save_finding failed: %s", exc)
             raise
 
+    _SQLITE_FINDINGS_SCHEMA = """
+        CREATE TABLE IF NOT EXISTS findings (
+            finding_id TEXT PRIMARY KEY, scan_id TEXT, target TEXT,
+            title TEXT, severity TEXT, vuln_type TEXT,
+            evidence TEXT, payload TEXT, url TEXT, tool TEXT,
+            confidence REAL, cvss REAL, status TEXT,
+            source_type TEXT, created_at TEXT, raw_json TEXT
+        )
+    """
+
     def _sqlite_check_and_save_finding(self, finding: dict) -> bool:
         import sqlite3 as _sq
         scan_id = finding.get("scan_id", "")
@@ -429,6 +437,7 @@ class DBManager:
         try:
             with _sq.connect(str(self._sqlite_path), timeout=30) as conn:
                 conn.execute("PRAGMA journal_mode=WAL;")
+                conn.execute(self._SQLITE_FINDINGS_SCHEMA)
                 # SQLite dedup: exact match within scan OR same (vuln_type, url) within 24h.
                 # The 24h cross-scan arm is intentionally more conservative than PG
                 # (which deduplicates strictly on scan_id+vuln_type+url) to prevent
@@ -472,6 +481,60 @@ class DBManager:
         except Exception as exc:
             log.warning("DBManager._sqlite_check_and_save_finding failed: %s", exc)
             raise
+
+    def _sqlite_get_findings(
+        self,
+        scan_id: Optional[str] = None,
+        target: Optional[str] = None,
+        severity: Optional[str] = None,
+        limit: int = 1000,
+    ) -> list:
+        """SQLite-mode counterpart to _pg_get_findings — same filters, same output shape."""
+        import sqlite3 as _sq
+        conditions, params = [], []
+        if scan_id:
+            conditions.append("scan_id=?"); params.append(scan_id)
+        if target:
+            conditions.append("target=?"); params.append(target)
+        if severity:
+            conditions.append("severity=?"); params.append(severity)
+        where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+        params.append(limit)
+        try:
+            with _sq.connect(str(self._sqlite_path), timeout=30) as conn:
+                conn.execute(self._SQLITE_FINDINGS_SCHEMA)
+                rows = conn.execute(
+                    "SELECT finding_id,scan_id,target,title,severity,vuln_type,evidence,"
+                    "payload,url,tool,confidence,cvss,status,source_type,created_at,raw_json "
+                    f"FROM findings {where} ORDER BY created_at DESC LIMIT ?",
+                    params,
+                ).fetchall()
+                results = []
+                for row in rows:
+                    d = dict(zip(
+                        ["finding_id", "scan_id", "target", "title", "severity", "vuln_type",
+                         "evidence", "payload", "url", "tool", "confidence", "cvss", "status",
+                         "source_type", "created_at", "raw_json"],
+                        row,
+                    ))
+                    raw_json = d.pop("raw_json") or "{}"
+                    try:
+                        extra = json.loads(raw_json)
+                    except Exception:
+                        extra = {}
+                    if isinstance(extra, dict):
+                        for k, v in extra.items():
+                            d.setdefault(k, v)
+                    # Match the PG result shape — these columns don't exist in the
+                    # sqlite schema (no judge/graph-confirmation pipeline in fallback mode).
+                    d.setdefault("confirmed_tier", None)
+                    d.setdefault("discovered_by", [])
+                    d.setdefault("judge_ran_at", None)
+                    results.append(d)
+                return results
+        except Exception as exc:
+            log.warning("DBManager._sqlite_get_findings failed: %s", exc)
+            return []
 
     # ── Recon Assets ─────────────────────────────────────────────────────────
 
