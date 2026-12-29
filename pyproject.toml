@@ -104,3 +104,4 @@ where = ["src"]
 markers = [
     "slow: drives a real end-to-end scan/integration path and can hang or take minutes; deselect with -m 'not slow'",
 ]
+addopts = ["-m", "not slow"]
